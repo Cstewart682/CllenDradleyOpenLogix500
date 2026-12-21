@@ -1,0 +1,650 @@
+using OpenLogix.Core;
+using OpenLogix.Core.Comm;
+using OpenLogix.Core.Execution;
+using OpenLogix.Core.Ladder;
+using OpenLogix.Core.Persistence;
+using OpenLogix.Core.Rss;
+
+namespace OpenLogix.App;
+
+/// <summary>
+/// Main window: menu + toolbar, ladder canvas over a data-monitor grid, and a status bar
+/// showing scan state/count/time, warnings and MCR zone state. The scan timer drives
+/// ScanOnce + live repaint while online.
+/// </summary>
+public sealed class MainForm : Form
+{
+    private Project _project;
+    private Scanner? _scanner;
+    private bool _dirty;
+    private string _file = "";
+    private bool _loadingPrograms;
+
+    private readonly System.Windows.Forms.Timer _scanTimer = new() { Interval = 100 };
+
+    private LadderCanvas _canvas = null!;
+    private DataMonitorControl _dataMonitor = null!;
+    private ComboBox _programBox = null!;
+    private SplitContainer _split = null!;
+
+    private ToolStripStatusLabel _lblState = null!;
+    private ToolStripStatusLabel _lblScan = null!;
+    private ToolStripStatusLabel _lblWarn = null!;
+    private ToolStripStatusLabel _lblMcr = null!;
+    private ToolStripStatusLabel _lblLink = null!;
+    private ToolStripStatusLabel _lblFile = null!;
+
+    // DF1 serial link (RSLinx-equivalent driver layer); session only, not auto-persisted.
+    private DriverConfig _driverConfig = new();
+    private Df1Session? _commSession;
+
+    private ToolStripMenuItem _miMonitor = null!;
+
+    public MainForm(Project project, bool goOnline = false)
+    {
+        _project = project;
+        BuildUi();
+        SetProject(project);
+        if (goOnline) GoOnline();
+    }
+
+    // ---- UI construction ------------------------------------------------------------------------
+
+    private void BuildUi()
+    {
+        Text = "OpenLogix";
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(1120, 720);
+        MinimumSize = new Size(820, 520);
+        Font = new Font("Segoe UI", 9F);
+
+        // -- menu bar
+        var menu = new MenuStrip();
+
+        var fileMenu = new ToolStripMenuItem("&File");
+        fileMenu.DropDownItems.Add(Mi("&New", Keys.Control | Keys.N, (_, _) => NewProject()));
+        fileMenu.DropDownItems.Add(Mi("&Open…", Keys.Control | Keys.O, (_, _) => OpenProject()));
+        fileMenu.DropDownItems.Add(Mi("&Save", Keys.Control | Keys.S, (_, _) => SaveProject()));
+        fileMenu.DropDownItems.Add(Mi("Save &As…", Keys.Control | Keys.Shift | Keys.S, (_, _) => SaveProjectAs()));
+        fileMenu.DropDownItems.Add(Mi("&Backup Project…", Keys.None, (_, _) => BackupProject()));
+        fileMenu.DropDownItems.Add(Mi("E&xport .RSS Backup…", Keys.None, (_, _) => ExportRss()));
+        fileMenu.DropDownItems.Add(new ToolStripSeparator());
+        fileMenu.DropDownItems.Add(Mi("E&xit", Keys.None, (_, _) => Close()));
+
+        var editMenu = new ToolStripMenuItem("&Edit");
+        editMenu.DropDownItems.Add(Mi("&Insert Instruction…", Keys.None, (_, _) => _canvas.InsertInstructionAtSelection()));
+        editMenu.DropDownItems.Add(Mi("&Edit Operand…", Keys.None, (_, _) => _canvas.EditSelectedOperand()));
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
+        editMenu.DropDownItems.Add(Mi("&Delete", Keys.Delete, (_, _) => _canvas.DeleteSelected()));
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
+        editMenu.DropDownItems.Add(Mi("Insert Branch (BST…BND)", Keys.None, (_, _) => _canvas.InsertBranchPair()));
+        editMenu.DropDownItems.Add(Mi("Insert BST", Keys.None, (_, _) => _canvas.InsertBranchToken(ElementRole.BranchStart)));
+        editMenu.DropDownItems.Add(Mi("Insert NXB", Keys.None, (_, _) => _canvas.InsertBranchToken(ElementRole.NextBranch)));
+        editMenu.DropDownItems.Add(Mi("Insert BND", Keys.None, (_, _) => _canvas.InsertBranchToken(ElementRole.BranchEnd)));
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
+        editMenu.DropDownItems.Add(Mi("Add &Rung", Keys.None, (_, _) => _canvas.AddRung()));
+        editMenu.DropDownItems.Add(Mi("Delete Rung", Keys.None, (_, _) => _canvas.DeleteRung()));
+        editMenu.DropDownItems.Add(Mi("Move Rung Up", Keys.None, (_, _) => _canvas.MoveRung(-1)));
+        editMenu.DropDownItems.Add(Mi("Move Rung Down", Keys.None, (_, _) => _canvas.MoveRung(1)));
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
+        editMenu.DropDownItems.Add(Mi("Rung Comment…", Keys.None, (_, _) => _canvas.EditRungComment()));
+
+        var viewMenu = new ToolStripMenuItem("&View");
+        _miMonitor = Mi("&Data Monitor", Keys.None, (_, _) => _split.Panel2Collapsed = !_miMonitor.Checked);
+        _miMonitor.CheckOnClick = true;
+        _miMonitor.Checked = true;
+        viewMenu.DropDownItems.Add(_miMonitor);
+
+        var onlineMenu = new ToolStripMenuItem("&Online");
+        onlineMenu.DropDownItems.Add(Mi("&Go Online", Keys.F2, (_, _) => GoOnline()));
+        onlineMenu.DropDownItems.Add(Mi("&Stop", Keys.F3, (_, _) => StopOnline()));
+        onlineMenu.DropDownItems.Add(Mi("&Reset Fault", Keys.F4, (_, _) => ResetFault()));
+        onlineMenu.DropDownItems.Add(new ToolStripSeparator());
+        onlineMenu.DropDownItems.Add(Mi("Configure &DF1 Driver…", Keys.None, (_, _) => ConfigureDriver()));
+        onlineMenu.DropDownItems.Add(Mi("&Connect to PLC…", Keys.None, (_, _) => ConnectToPlc()));
+
+        var helpMenu = new ToolStripMenuItem("&Help");
+        helpMenu.DropDownItems.Add(Mi("&About OpenLogix", Keys.None, (_, _) => ShowAbout()));
+
+        menu.Items.AddRange(new ToolStripItem[] { fileMenu, editMenu, viewMenu, onlineMenu, helpMenu });
+        MainMenuStrip = menu;
+
+        // -- toolbar
+        var tool = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(4, 2, 4, 2) };
+        tool.Items.Add(Tb("New", (_, _) => NewProject()));
+        tool.Items.Add(Tb("Open", (_, _) => OpenProject()));
+        tool.Items.Add(Tb("Save", (_, _) => SaveProject()));
+        tool.Items.Add(new ToolStripSeparator());
+        tool.Items.Add(Tb("Insert…", (_, _) => _canvas.InsertInstructionAtSelection()));
+        tool.Items.Add(Tb("Delete", (_, _) => _canvas.DeleteSelected()));
+        tool.Items.Add(new ToolStripSeparator());
+        tool.Items.Add(Tb("Go Online", (_, _) => GoOnline()));
+        tool.Items.Add(Tb("Stop", (_, _) => StopOnline()));
+        tool.Items.Add(Tb("Reset Fault", (_, _) => ResetFault()));
+
+        // -- body: ladder canvas above data monitor
+        _split = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterDistance = 420,
+        };
+
+        var programBar = new Panel { Dock = DockStyle.Top, Height = 32 };
+        var lblProgram = new Label { Text = "Program:", Left = 8, Top = 7, AutoSize = true };
+        _programBox = new ComboBox { Left = 68, Top = 4, Width = 180, DropDownStyle = ComboBoxStyle.DropDownList };
+        _programBox.SelectedIndexChanged += OnProgramChanged;
+        programBar.Controls.Add(lblProgram);
+        programBar.Controls.Add(_programBox);
+
+        _canvas = new LadderCanvas { Dock = DockStyle.Fill };
+        _canvas.ProgramEdited += (_, _) => MarkDirty();
+
+        _dataMonitor = new DataMonitorControl { Dock = DockStyle.Fill };
+        _dataMonitor.DataEdited += (_, _) => MarkDirty();
+        _dataMonitor.EditFailed += (_, msg) =>
+        {
+            _lblWarn.Text = msg;
+            _lblWarn.ForeColor = Color.Firebrick;
+        };
+
+        _split.Panel1.Controls.Add(_canvas);   // Fill control first
+        _split.Panel1.Controls.Add(programBar);
+        _split.Panel2.Controls.Add(_dataMonitor);
+
+        // -- status bar
+        var status = new StatusStrip { SizingGrip = false };
+        _lblState = new ToolStripStatusLabel("Offline") { BorderSides = ToolStripStatusLabelBorderSides.Left };
+        _lblScan = new ToolStripStatusLabel("");
+        _lblWarn = new ToolStripStatusLabel("") { BorderSides = ToolStripStatusLabelBorderSides.Left };
+        _lblMcr = new ToolStripStatusLabel("");
+        _lblLink = new ToolStripStatusLabel("PLC link: none");
+        _lblFile = new ToolStripStatusLabel("") { Spring = true, TextAlign = ContentAlignment.MiddleRight };
+        status.Items.AddRange(new ToolStripItem[] { _lblState, _lblScan, _lblWarn, _lblMcr, _lblLink, _lblFile });
+
+        // Add order matters: Fill first, then edges; the menu strip last.
+        Controls.Add(_split);
+        Controls.Add(tool);
+        Controls.Add(status);
+        Controls.Add(menu);
+
+        _scanTimer.Tick += DoScanTick;
+
+        FormClosing += OnFormClosing;
+    }
+
+    private static ToolStripMenuItem Mi(string text, Keys shortcut, EventHandler handler)
+    {
+        var item = new ToolStripMenuItem(text);
+        if (shortcut != Keys.None) item.ShortcutKeys = shortcut;
+        item.Click += handler;
+        return item;
+    }
+
+    private static ToolStripButton Tb(string text, EventHandler handler)
+    {
+        var btn = new ToolStripButton(text) { DisplayStyle = ToolStripItemDisplayStyle.Text, ToolTipText = text };
+        btn.Click += handler;
+        return btn;
+    }
+
+    // ---- project lifecycle -----------------------------------------------------------------------
+
+    private void SetProject(Project project)
+    {
+        _scanTimer.Stop();
+        _scanner = null;
+        _project = project;
+        _file = "";
+        PopulatePrograms();
+        _canvas.SetProject(project);
+        _dataMonitor.SetProject(project);
+        _dirty = false;
+        UpdateTitle();
+        UpdateStatusStrip();
+    }
+
+    /// <summary>Selects a data file in the monitor (used by the --shot dev mode; no-op if absent).</summary>
+    public void SelectDataFile(string name) => _dataMonitor.SelectFile(name);
+
+    private void PopulatePrograms()
+    {
+        _loadingPrograms = true;
+        _programBox.Items.Clear();
+        foreach (var p in _project.Programs)
+            _programBox.Items.Add(p.Name);
+        _programBox.SelectedIndex = _programBox.Items.Count > 0 ? 0 : -1;
+        _loadingPrograms = false;
+    }
+
+    private void OnProgramChanged(object? sender, EventArgs e)
+    {
+        if (_loadingPrograms || _programBox.SelectedIndex < 0) return;
+        _canvas.ShowProgram(_project.Programs[_programBox.SelectedIndex]);
+    }
+
+    private void MarkDirty()
+    {
+        if (!_dirty)
+        {
+            _dirty = true;
+            UpdateTitle();
+        }
+    }
+
+    private void UpdateTitle()
+    {
+        Text = $"{_project.Name}{(_dirty ? "*" : "")} — OpenLogix  [{_project.Processor.Name}]";
+    }
+
+    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (ConfirmSave()) return;
+        e.Cancel = true;
+    }
+
+    private bool ConfirmSave()
+    {
+        if (!_dirty) return true;
+        var r = MessageBox.Show(this,
+            "The project has unsaved changes. Save before continuing?",
+            "OpenLogix", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (r == DialogResult.Yes)
+        {
+            SaveProject();
+            return !_dirty;
+        }
+        return r == DialogResult.No;
+    }
+
+    // ---- file commands -----------------------------------------------------------------------------
+
+    private void NewProject()
+    {
+        if (!ConfirmSave()) return;
+        using var dlg = new NewProjectForm();
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        SetProject(new Project(dlg.Processor) { Name = dlg.ProjectName });
+    }
+
+    private void OpenProject()
+    {
+        if (!ConfirmSave()) return;
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Open Project",
+            Filter = "OpenLogix Project (*.olx)|*.olx|RSLogix Micro Project (*.RSS)|*.RSS|All files (*.*)|*.*",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            if (Path.GetExtension(dlg.FileName).Equals(".rss", StringComparison.OrdinalIgnoreCase))
+            {
+                // Import-only: the .RSS is the source; saving goes through Save Project As (.olx).
+                RssImportReport report = RssImporter.Import(dlg.FileName);
+                report.Project.RssExportContext = new RssExporter.ExportContext
+                {
+                    TemplatePath = dlg.FileName,
+                    ProgramBody = report.ProgramStreamBody,
+                    RungSpans = report.RungSpans,
+                    RungShapes = report.RungShapes,
+                };
+                SetProject(report.Project);   // SetProject resets _file to "" (unsaved)
+                UpdateTitle();
+                ShowImportSummary(report);
+            }
+            else
+            {
+                var p = ProjectStore.Load(dlg.FileName);
+                SetProject(p);
+                _file = dlg.FileName;
+                UpdateTitle();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not open the project:\n{ex.Message}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    /// <summary>One-step backup: a timestamped .olx copy of the project plus, when the session
+    /// still carries its source .RSS template, a matching .RSS export. This is the project-level
+    /// counterpart of RSLogix's backup story; PLC-side upload/download rides the comm layer once
+    /// its wire profile is verified.</summary>
+    private void BackupProject()
+    {
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "Backup folder: writes a timestamped .olx copy and, when available, a .RSS export",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        string baseName = _project.Name.Length > 0 ? _project.Name : "project";
+        var written = new List<string>();
+        try
+        {
+            string olxPath = Path.Combine(dlg.SelectedPath, baseName + "-" + stamp + ".olx");
+            ProjectStore.Save(_project, olxPath);
+            written.Add(Path.GetFileName(olxPath));
+
+            RssExporter.ExportContext? ctx = RssExporter.ResolveContext(_project);
+            if (ctx is not null)
+            {
+                string rssPath = Path.Combine(dlg.SelectedPath, baseName + "-" + stamp + ".rss");
+                RssExporter.Export(_project, ctx, rssPath);
+                written.Add(Path.GetFileName(rssPath));
+            }
+
+            MessageBox.Show(this,
+                "Backup written to " + dlg.SelectedPath + ":\n  " + string.Join("\n  ", written) +
+                (ctx is null ? "\n(no .RSS: this project was not opened from an .RSS file)" : ""),
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Backup failed:\n{ex.Message}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ExportRss()
+    {
+        RssExporter.ExportContext? ctx;
+        try
+        {
+            ctx = RssExporter.ResolveContext(_project);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not export the .RSS file:\n{ex.Message}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        if (ctx is null)
+        {
+            MessageBox.Show(this,
+                ".RSS export needs the original RSLogix file as its container template.\n" +
+                "Open the original .RSS first (File → Open…), then export from that session.\n" +
+                "For a native backup of this project use Save (Save Project As, .olx).",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Export .RSS Backup",
+            Filter = "RSLogix Micro Project (*.RSS)|*.RSS",
+            FileName = (_project.Name.Length > 0 ? _project.Name : "project") + ".rss",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            RssExporter.ExportResult result = RssExporter.Export(_project, ctx, dlg.FileName);
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"Exported {dlg.FileName}");
+            sb.AppendLine($"{result.RungsWrittenVerbatim} rung(s) copied verbatim from the source file, " +
+                          $"{result.RungsReSerialized} rung(s) re-serialized from edits.");
+            foreach (string w in result.Warnings)
+                sb.AppendLine($"  • {w}");
+            sb.AppendLine();
+            sb.AppendLine("Open the file in RSLogix Micro to verify before transferring to a controller.");
+            MessageBox.Show(this, sb.ToString(), "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not export the .RSS file:\n{ex.Message}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ShowImportSummary(RssImportReport report)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Imported '{report.Project.Name}' from the RSLogix Micro project.");
+        sb.AppendLine($"{report.Project.Programs.Count} program(s), {report.Rungs} rung(s), " +
+                      $"{report.Instructions} instruction(s).");
+        if (report.Branches > 0)
+            sb.AppendLine($"{report.Branches} branch group(s) reconstructed ({report.BranchLegs} parallel leg(s), max depth {report.MaxBranchDepth}).");
+        if (report.ImportedDataFiles.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Data tables created from the file's DATA FILES stream ({report.ImportedDataFiles.Count}):");
+            foreach (string d in report.ImportedDataFiles)
+                sb.AppendLine($"  • {d}");
+        }
+        if (report.Warnings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Notes:");
+            foreach (string w in report.Warnings.Take(6))
+                sb.AppendLine($"  • {w}");
+            if (report.Warnings.Count > 6)
+                sb.AppendLine($"  … and {report.Warnings.Count - 6} more.");
+        }
+        MessageBox.Show(this, sb.ToString(), "OpenLogix",
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void SaveProject()
+    {
+        if (string.IsNullOrEmpty(_file))
+        {
+            SaveProjectAs();
+            return;
+        }
+        try
+        {
+            ProjectStore.Save(_project, _file);
+            _dirty = false;
+            UpdateTitle();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not save the project:\n{ex.Message}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void SaveProjectAs()
+    {
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Save Project As",
+            Filter = "OpenLogix Project (*.olx)|*.olx",
+            FileName = _project.Name + ".olx",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            ProjectStore.Save(_project, dlg.FileName);
+            _file = dlg.FileName;
+            _dirty = false;
+            UpdateTitle();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not save the project:\n{ex.Message}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    // ---- online commands ------------------------------------------------------------------------------
+
+    private void GoOnline()
+    {
+        if (_scanner is { State: ScanState.Running }) return;
+        _scanner = new Scanner(_project);
+        _canvas.SetScanner(_scanner);
+        _scanner.StartScan();
+        _scanTimer.Start();
+        UpdateStatusStrip();
+        DoScanTick(this, EventArgs.Empty);
+    }
+
+    private void StopOnline()
+    {
+        _scanTimer.Stop();
+        if (_scanner is not null) _scanner.Stop();
+        _canvas.SetScanner(null);
+        if (_commSession is { IsConnected: true })
+        {
+            _commSession.Disconnect();
+            _commSession = null;
+        }
+        UpdateStatusStrip();
+        _canvas.Invalidate();
+    }
+
+    private void ResetFault()
+    {
+        if (_commSession is { IsConnected: true })
+        {
+            MessageBox.Show(this,
+                "Program-control commands (change mode / download mode, RM516 7-5/7-9) exist in " +
+                "the wire profile but have never run against hardware; the simulator's fault " +
+                "reset works offline. Hardware sessions verify them first.",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        _scanner?.ResetFault();
+        UpdateStatusStrip();
+    }
+
+    // ---- DF1 serial link (RSLinx-equivalent driver layer) --------------------------------------
+
+    private void ConfigureDriver()
+    {
+        using var dlg = new CommConfigForm(_driverConfig);
+        if (dlg.ShowDialog(this) == DialogResult.OK)
+        {
+            _driverConfig = dlg.Config;
+            UpdateStatusStrip();
+        }
+    }
+
+    private void ConnectToPlc()
+    {
+        _commSession?.Disconnect();
+        _commSession = null;
+
+        using var dlg = new CommConfigForm(_driverConfig);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _driverConfig = dlg.Config;
+
+        try
+        {
+            var profile = dlg.UseSimulator ? Df1WireProfile.TestProfile() : new Df1WireProfile();
+            ICommTransport transport = dlg.UseSimulator
+                ? new SimulatedTransport(_driverConfig, dlg.SimulatedPlc)
+                : new SerialTransport(_driverConfig);
+            var session = new Df1Session(profile, _driverConfig, transport);
+            session.Connect(dlg.AllowUnverified);
+            _commSession = session;
+            MessageBox.Show(this,
+                $"Connected: {session.Description}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (NotSupportedException ex)
+        {
+            MessageBox.Show(this, ex.Message, "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not connect:\n{ex.Message}",
+                "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        UpdateStatusStrip();
+    }
+
+    private void DoScanTick(object? sender, EventArgs e)
+    {
+        if (_scanner is null || _scanner.State == ScanState.Stopped) return;
+        _scanner.ScanOnce();
+        UpdateStatusStrip();
+        _dataMonitor.RefreshValues();
+        _canvas.Invalidate();
+    }
+
+    // ---- status bar -------------------------------------------------------------------------------------
+
+    private void UpdateStatusStrip()
+    {
+        _lblFile.Text = string.IsNullOrEmpty(_file)
+            ? _dirty ? $"{_project.Name} (unsaved)" : _project.Name
+            : Path.GetFileName(_file) + (_dirty ? " (unsaved changes)" : "");
+
+        if (_scanner is null)
+        {
+            _lblState.Text = "Offline";
+            _lblState.ForeColor = SystemColors.GrayText;
+            _lblScan.Text = "";
+            _lblWarn.Text = "";
+            _lblWarn.ForeColor = SystemColors.GrayText;
+            _lblMcr.Text = "";
+            _lblLink.Text = _commSession is { IsConnected: true }
+                ? "PLC link: " + _commSession.Description : "PLC link: none";
+            _lblLink.ForeColor = _commSession is { IsConnected: true } ? Color.Green : SystemColors.GrayText;
+            return;
+        }
+
+        var s = _scanner;
+        switch (s.State)
+        {
+            case ScanState.Running:
+                _lblState.Text = "RUN";
+                _lblState.ForeColor = Color.Green;
+                break;
+            case ScanState.Faulted:
+                _lblState.Text = $"FAULT {s.FaultCode:0000}";
+                _lblState.ForeColor = Color.Firebrick;
+                break;
+            case ScanState.Suspended:
+                _lblState.Text = "SUSPENDED";
+                _lblState.ForeColor = Color.DarkOrange;
+                break;
+            default:
+                _lblState.Text = "STOPPED";
+                _lblState.ForeColor = SystemColors.GrayText;
+                break;
+        }
+
+        _lblScan.Text = $"Scans: {s.ScanCount:N0}    Last: {s.LastScanTimeMs} ms";
+
+        if (s.FaultCode != 0)
+        {
+            _lblWarn.Text = $"Fault {s.FaultCode:0000}: {s.FaultMessage} — press F4 to reset.";
+            _lblWarn.ForeColor = Color.Firebrick;
+        }
+        else if (s.ScanWarnings.Count > 0)
+        {
+            _lblWarn.Text = $"{s.ScanWarnings.Count} warning(s): {s.ScanWarnings[^1]}";
+            _lblWarn.ForeColor = Color.DarkOrange;
+        }
+        else
+        {
+            _lblWarn.Text = "No warnings";
+            _lblWarn.ForeColor = SystemColors.GrayText;
+        }
+
+        _lblMcr.Text = $"MCR zone: {(s.McrZoneEnabled ? "enabled" : "disabled")}";
+        _lblLink.Text = _commSession is { IsConnected: true }
+            ? "PLC link: " + _commSession.Description
+            : "PLC link: none";
+        _lblLink.ForeColor = _commSession is { IsConnected: true } ? Color.Green : SystemColors.GrayText;
+    }
+
+    // ---- help -------------------------------------------------------------------------------------------
+
+    private void ShowAbout()
+    {
+        MessageBox.Show(this,
+            "OpenLogix 0.1\n\n" +
+            "A faithful working subset of RSLogix 500 / MicroLogix ladder programming.\n" +
+            "Simulates MicroLogix 1000/1100/1200/1400/1500 base units (slot 0 I/O).\n\n" +
+            "Projects are saved in the open .olx XML format.",
+            "About OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+}

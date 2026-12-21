@@ -1,0 +1,7 @@
+=== 0B 80 markers: record + trailing context ===
+  (0 markers)
+
+=== opcode operand-signature fingerprints ===
+
+=== 03 80 markers with context ===
+  (0 markers total)

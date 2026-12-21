@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>RssProbe</AssemblyName>
+    <!-- Dev-only tool parsing the user's own sample files; NU1902 is a
+         moderate advisory in OpenMcdf's CFB reader, not a product risk here. -->
+    <NoWarn>$(NoWarn);NU1902</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same OpenMcdf version Core resolves to, for eventual .RSS import work. -->
+    <PackageReference Include="OpenMcdf" Version="3.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The import mode exercises OpenLogix.Core's RssImporter end to end. -->
+    <ProjectReference Include="..\OpenLogix.Core\OpenLogix.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>OpenLogix.App</RootNamespace>
+    <AssemblyName>OpenLogix</AssemblyName>
+    <Version>0.1.0</Version>
+    <Product>OpenLogix</Product>
+    <Description>Ladder logic programming environment for MicroLogix-class PLCs</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenLogix.Core\OpenLogix.Core.csproj" />
+  </ItemGroup>
+
+</Project>

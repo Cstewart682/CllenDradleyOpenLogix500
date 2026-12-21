@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+dist/
+
+# Caches and third-party downloads (large; re-fetchable, not ours to ship)
+ref/
+.nuget-packages/
+pylibs/
+.tmp/
+.git-tooling/
+
+# Smoke-test artifacts
+guard-test.olx
+guard-test-export.rss
+export-test-untouched.rss
+
+# Editor/OS noise
+.vs/
+*.user
+Thumbs.db

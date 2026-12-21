@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- OpenMcdf: OLE2/CFB reader for .RSS compound-file import (see Rss/RssImporter.cs). -->
+    <PackageReference Include="OpenMcdf" Version="3.0.0" />
+    <!-- 8.0.0 matches the net8.0 TFM; later majors require net10+ and warn otherwise. -->
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+  </ItemGroup>
+
+  <!-- NU1902: moderate advisory in OpenMcdf's CFB reader; acceptable for import-only use. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);NU1902</NoWarn>
+  </PropertyGroup>
+
+</Project>
