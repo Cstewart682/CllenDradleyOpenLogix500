@@ -88,7 +88,7 @@ Status key: **D** done · **P** partial · **M** missing · **N/A** out of scope
 
 ### UI / UX
 | Toolbar + status strip | D |
-| Tabbed instruction toolbar (199291) · colors/fonts (199302/3) · address display options (199294) | M |
+| Drag-and-drop instruction toolbar / palette (199291/199667) · colors/fonts (199302/3) · address display options (199294) | M |
 | Window arrange / ActiveX / FactoryTalk / embedded web / source-control utility | N/A |
 
 ---
@@ -111,17 +111,20 @@ Status key: **D** done · **P** partial · **M** missing · **N/A** out of scope
 7. Logic trace + single-step execution mode in the simulator.
 8. Print / print-view (ladder, cross-ref, memory usage).
 9. Wildcard + quick search; quick keys.
+10. **Drag-and-drop instruction toolbar** (199291/199667): the RSLogix tabbed instruction toolbar
+    at the top of the editor — click/drag an instruction onto a rung to place it, with the
+    customization dialog for which buttons appear. User-requested 2026-12-24.
 
 **Tier 3 — analysis & monitoring (offline):**
-10. Project compare (ladder + tables). 11. Trends/histograms over monitored words.
-12. Data log queue. 13. Memory-usage report.
-14. I/O configuration model (chassis/module editor + report) — buildable offline now, applied on
+11. Project compare (ladder + tables). 12. Trends/histograms over monitored words.
+13. Data log queue. 14. Memory-usage report.
+15. I/O configuration model (chassis/module editor + report) — buildable offline now, applied on
     hardware later.
 
 **Tier 4 — online / hardware-gated:**
-15. Force tables. 16. Channel-configuration UI (DF1 params, Ethernet/IP, Modbus).
-17. MSG instruction. 18. HSC/PTO/PWM/RTC function files. 19. Who Active node browser.
-20. Passwords/protection. 21. Clear-memory / EEPROM flows.
+16. Force tables. 17. Channel-configuration UI (DF1 params, Ethernet/IP, Modbus).
+18. MSG instruction. 19. HSC/PTO/PWM/RTC function files. 20. Who Active node browser.
+21. Passwords/protection. 22. Clear-memory / EEPROM flows.
 
 **Tier 5 — niche / deferred:** hide program file, adjust rung offset, SLC library files,
 device codes, CDM/CGM custom monitors, multipoint & recipe monitors, auto/compressed backups,
@@ -134,5 +137,7 @@ edit zones, DH-485 (spec not public), DNP3, source-control utility.
   smoke suite — they are the recommended starting point.
 - The SLC catalog entry needs per-model memory sizes and default tables sourced from the MicroLogix
   help pages / install, not guessed; gate with provenance comments per the standing rule.
-- I/O configuration (Tier 3 #14) is modelable offline but its *value* (mapping modules to I/O image
+- I/O configuration (Tier 3 #15) is modelable offline but its *value* (mapping modules to I/O image
   words) only pays off with the hardware session; hence Tier 3, not Tier 1.
+- The drag-and-drop instruction toolbar (#10) is queued per the user's 2026-12-24 note; it is
+  offline and self-contained, so it slots into Tier 2 once Tier 1 lands.
