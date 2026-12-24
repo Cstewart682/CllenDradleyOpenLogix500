@@ -50,7 +50,7 @@ You need the **.NET 8 SDK**.
 ```powershell
 dotnet build OpenLogix.sln                 # builds clean
 dotnet run --project src\OpenLogix.App     # launch the editor
-dotnet run --project src\OpenLogix.Smoke   # run the 206 self-tests (no hardware needed)
+dotnet run --project src\OpenLogix.Smoke   # run the 219 self-tests (no hardware needed)
 ```
 
 Then **File → Open…** and pick a `.RSS` or `.olx` file.
@@ -85,8 +85,8 @@ RSLogix Micro help pages. Communication drivers follow the published **DF1 (1770
   MicroLogix RS-232 / DF1 and EtherNet/IP paths are covered.
 - **Some add-on instructions import but don't execute** (they render as `OP_nn` boxes and are
   skipped with a warning).
-- Not yet implemented vs. RSLogix Micro: ladder zoom, I/O configuration, force tables, trends,
-  printable reports, and a project-tree organizer.
+- Not yet implemented vs. RSLogix Micro: I/O configuration, force tables, trends, printable reports,
+  a symbols/database editor, and project compare.
 
 ---
 
@@ -96,7 +96,7 @@ RSLogix Micro help pages. Communication drivers follow the published **DF1 (1770
 |---|---|
 | `src\OpenLogix.Core` | Data model, scan engine, ladder model, RSS import/export, comm drivers, CPU catalog, editing services |
 | `src\OpenLogix.App` | The WinForms editor (ladder canvas, data monitor, dialogs) |
-| `src\OpenLogix.Smoke` | 198 self-tests, no hardware required |
+| `src\OpenLogix.Smoke` | 219 self-tests, no hardware required |
 | `src\OpenLogix.RssProbe` | CLI diagnostics for import/export/scan |
 | `STATE-NNN.md` | Numbered session logs: decoded facts, dead ends, next steps |
 | `TEST_GUIDE.md` | How to verify each feature by hand |
