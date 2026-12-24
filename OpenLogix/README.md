@@ -16,6 +16,8 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 
 **Work with real files**
 - Open MicroLogix `.RSS` projects (programs, rungs, branches, data tables, timer definitions).
+- CPU catalog covering MicroLogix 1000–1500 **and the SLC 500 series** (5/01 1K/4K, 5/02–5/05),
+  with per-model addressing capabilities and program-file limits.
 - Save in the open `.olx` format, and export a byte-faithful `.RSS` backup.
 - One-click **Backup Project** (timestamped `.olx` + matching `.RSS`).
 
@@ -52,7 +54,7 @@ You need the **.NET 8 SDK**.
 ```powershell
 dotnet build OpenLogix.sln                 # builds clean
 dotnet run --project src\OpenLogix.App     # launch the editor
-dotnet run --project src\OpenLogix.Smoke   # run the 230 self-tests (no hardware needed)
+dotnet run --project src\OpenLogix.Smoke   # run the 236 self-tests (no hardware needed)
 ```
 
 Then **File → Open…** and pick a `.RSS` or `.olx` file.
@@ -98,7 +100,7 @@ RSLogix Micro help pages. Communication drivers follow the published **DF1 (1770
 |---|---|
 | `src\OpenLogix.Core` | Data model, scan engine, ladder model, RSS import/export, comm drivers, CPU catalog, editing services |
 | `src\OpenLogix.App` | The WinForms editor (ladder canvas, data monitor, dialogs) |
-| `src\OpenLogix.Smoke` | 230 self-tests, no hardware required |
+| `src\OpenLogix.Smoke` | 236 self-tests, no hardware required |
 | `src\OpenLogix.RssProbe` | CLI diagnostics for import/export/scan |
 | `STATE-NNN.md` | Numbered session logs: decoded facts, dead ends, next steps |
 | `TEST_GUIDE.md` | How to verify each feature by hand |

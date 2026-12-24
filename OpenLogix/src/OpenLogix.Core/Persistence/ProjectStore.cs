@@ -190,7 +190,7 @@ public static class ProjectStore
 
         var modelAttr = root.Element("Processor")?.Attribute("model")?.Value
             ?? throw new InvalidDataException("Missing <Processor model=.../> element.");
-        if (!Enum.TryParse<MicroLogixModel>(modelAttr, out var model))
+        if (!Enum.TryParse<ProcessorModel>(modelAttr, out var model))
             throw new InvalidDataException($"Unknown processor model '{modelAttr}'.");
 
         var project = new Project(ProcessorType.ByModel(model));

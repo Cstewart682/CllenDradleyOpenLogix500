@@ -53,6 +53,9 @@ public sealed class Project
     /// </summary>
     public LadderProgram AddProgram(string name)
     {
+        if (Programs.Count >= Processor.MaxProgramFiles)
+            throw new InvalidOperationException(
+                $"{Processor.Name} allows at most {Processor.MaxProgramFiles} program files (help 199327).");
         ValidateProgramName(name, ignore: null);
         var p = new LadderProgram { Name = name.Trim() };
         Programs.Add(p);

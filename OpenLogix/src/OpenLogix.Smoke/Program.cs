@@ -843,7 +843,7 @@ Section("Project persistence (.olx)");
         Check(DiffProject(p, q) == "", "round-trip is identical", DiffProject(p, q));
         Check(q.Name == "Persistence Test" && q.Comments == "round-trip check",
             "project name and comments survive");
-        Check(q.Processor.Model == MicroLogixModel.MicroLogix1200, "processor model survives");
+        Check(q.Processor.Model == ProcessorModel.MicroLogix1200, "processor model survives");
         Check(q.Data.GetFile("C5").CounterAccum(2) == -2, "negative counter accum survives (unsigned storage)");
         Check(q.Data.GetFile("T4").TimerPreset(7) == 100 && q.Data.GetFile("T4").TimerAccum(3) == 4242,
             "timer preset/accum survive");
@@ -1419,6 +1419,27 @@ Section("Indexed and indirect addressing (help 199356 / 199357)");
     SetBit(p2, "I:0/0", true);
     sc.ScanOnce();
     Check(GetWord(p2, "N7:4") != 0, "scan drives an indirect OTE");
+}
+
+// ============================================================================
+Section("SLC 500 catalog + program-file caps");
+{
+    Check(ProcessorType.All.Count == 11 && ProcessorType.ByModel(ProcessorModel.SLC503).Name == "SLC 5/03",
+          "catalog lists the SLC 500 series");
+    Check(!ProcessorType.SLC501_1K.SupportsIndexed && !ProcessorType.SLC501_1K.SupportsIndirect,
+          "SLC 5/01 lacks indexed + indirect (help 199356/199357)");
+    Check(ProcessorType.SLC502.SupportsIndexed && !ProcessorType.SLC502.SupportsIndirect,
+          "SLC 5/02 has indexed but not indirect");
+    Check(ProcessorType.SLC503.SupportsIndexed && ProcessorType.SLC503.SupportsIndirect,
+          "SLC 5/03 has both");
+    Check(!ProcessorType.ML1000.SupportsIndirect && ProcessorType.ML1000.MaxProgramFiles == 16,
+          "MicroLogix 1000 capability flags (help 199327/199357)");
+
+    var ml1000 = new Project(ProcessorType.ML1000);
+    for (int i = 0; i < 15; i++) ml1000.AddProgram($"SUB{i}");   // main + 15 = 16 files
+    bool capped = false;
+    try { ml1000.AddProgram("SUB99"); } catch (InvalidOperationException) { capped = true; }
+    Check(ml1000.Programs.Count == 16 && capped, "program-file cap enforced (help 199327)");
 }
 
 // ============================================================================
