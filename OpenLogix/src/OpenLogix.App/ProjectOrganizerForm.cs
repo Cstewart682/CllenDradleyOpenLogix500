@@ -1,5 +1,6 @@
 using System.IO;
 using OpenLogix.Core;
+using OpenLogix.Core.Ladder;
 
 namespace OpenLogix.App;
 
@@ -29,6 +30,7 @@ public sealed class ProjectOrganizerForm : Form
     public event Action? Changed;
 
     private readonly record struct RungTag(int Program, int Rung);
+    private readonly record struct ProgramTag(int Index);
 
     public ProjectOrganizerForm(Project project, Action<int, int> navigateToRung, Action<string> selectDataFile)
     {
@@ -44,6 +46,8 @@ public sealed class ProjectOrganizerForm : Form
         ShowInTaskbar = false;
 
         var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(4, 2, 4, 2) };
+        bar.Items.Add(Btn("New Program", (_, _) => AddProgram()));
+        bar.Items.Add(new ToolStripSeparator());
         bar.Items.Add(Btn("New Data File", (_, _) => CreateDataFile()));
         bar.Items.Add(Btn("Delete", (_, _) => DeleteDataFile()));
         bar.Items.Add(Btn("Resize", (_, _) => ResizeDataFile()));
@@ -56,11 +60,31 @@ public sealed class ProjectOrganizerForm : Form
 
         _tree.NodeMouseDoubleClick += OnDouble;
         var menu = new ContextMenuStrip();
-        menu.Items.Add("New Data File…", null, (_, _) => CreateDataFile());
-        menu.Items.Add("Delete Data File", null, (_, _) => DeleteDataFile());
-        menu.Items.Add("Resize Data File…", null, (_, _) => ResizeDataFile());
-        menu.Items.Add("Export ASCII…", null, (_, _) => ExportAscii());
-        menu.Items.Add("Import ASCII…", null, (_, _) => ImportAscii());
+        var miAddProg = new ToolStripMenuItem("Add Program…", null, (_, _) => AddProgram());
+        var miRenameProg = new ToolStripMenuItem("Rename Program…", null, (_, _) => RenameProgram());
+        var miDelProg = new ToolStripMenuItem("Delete Program", null, (_, _) => DeleteProgram());
+        var miNewFile = new ToolStripMenuItem("New Data File…", null, (_, _) => CreateDataFile());
+        var miDelFile = new ToolStripMenuItem("Delete Data File", null, (_, _) => DeleteDataFile());
+        var miResizeFile = new ToolStripMenuItem("Resize Data File…", null, (_, _) => ResizeDataFile());
+        var miExport = new ToolStripMenuItem("Export ASCII…", null, (_, _) => ExportAscii());
+        var miImport = new ToolStripMenuItem("Import ASCII…", null, (_, _) => ImportAscii());
+        menu.Items.AddRange(new ToolStripItem[]
+        {
+            miAddProg, miRenameProg, miDelProg, new ToolStripSeparator(),
+            miNewFile, miDelFile, miResizeFile, new ToolStripSeparator(),
+            miExport, miImport,
+        });
+        menu.Opening += (_, _) =>
+        {
+            bool isProg = _tree.SelectedNode?.Tag is ProgramTag;
+            bool isFile = _tree.SelectedNode?.Tag is string;
+            miRenameProg.Enabled = isProg && !IsMainSelected();
+            miDelProg.Enabled = isProg && !IsMainSelected() && _project.Programs.Count > 1;
+            miDelFile.Enabled = isFile;
+            miResizeFile.Enabled = isFile;
+            miExport.Enabled = isFile;
+            miImport.Enabled = isFile;
+        };
         _tree.ContextMenuStrip = menu;
 
         BuildTree();
@@ -83,6 +107,7 @@ public sealed class ProjectOrganizerForm : Form
         {
             var prog = _project.Programs[p];
             var pnode = programs.Nodes.Add($"{prog.Name}  ({prog.Rungs.Count} rungs)");
+            pnode.Tag = new ProgramTag(p);
             for (int r = 0; r < prog.Rungs.Count; r++)
             {
                 var comment = prog.Rungs[r].Comment;
@@ -208,8 +233,86 @@ public sealed class ProjectOrganizerForm : Form
         catch (Exception ex) { Info("Import failed: " + ex.Message); }
     }
 
+    // ---- program management ------------------------------------------------------------------
+
+    private LadderProgram? SelectedProgram()
+    {
+        if (_tree.SelectedNode?.Tag is ProgramTag pt && pt.Index >= 0 && pt.Index < _project.Programs.Count)
+            return _project.Programs[pt.Index];
+        return null;
+    }
+
+    private bool IsMainSelected()
+    {
+        var p = SelectedProgram();
+        return p is not null && p.IsMain;
+    }
+
+    private void AddProgram()
+    {
+        using var dlg = new TextPromptForm("New Program", "LAD1");
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try { _project.AddProgram(dlg.Value); }
+        catch (Exception ex) { Info(ex.Message); return; }
+        Changed?.Invoke();
+        BuildTree();
+    }
+
+    private void RenameProgram()
+    {
+        var p = SelectedProgram();
+        if (p is null) { Info("Select a program first."); return; }
+        using var dlg = new TextPromptForm("Rename Program", p.Name);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try { _project.RenameProgram(p, dlg.Value); }
+        catch (Exception ex) { Info(ex.Message); return; }
+        Changed?.Invoke();
+        BuildTree();
+    }
+
+    private void DeleteProgram()
+    {
+        var p = SelectedProgram();
+        if (p is null) { Info("Select a program first."); return; }
+        var r = MessageBox.Show(this, $"Delete program '{p.Name}' ({p.Rungs.Count} rungs)?",
+            "OpenLogix", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (r != DialogResult.Yes) return;
+        try { _project.RemoveProgram(p); }
+        catch (Exception ex) { Info(ex.Message); return; }
+        Changed?.Invoke();
+        BuildTree();
+    }
+
     private void Info(string msg) =>
         MessageBox.Show(this, msg, "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+    /// <summary>Minimal single-line name prompt.</summary>
+    private sealed class TextPromptForm : Form
+    {
+        public string Value { get; private set; } = "";
+        private readonly TextBox _box = new() { Left = 12, Top = 12, Width = 262 };
+
+        public TextPromptForm(string title, string initial)
+        {
+            Text = title;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false; MinimizeBox = false;
+            ClientSize = new Size(300, 92);
+            Font = new Font("Segoe UI", 9F);
+            _box.Text = initial;
+            var ok = new Button { Text = "OK", Left = 120, Top = 52, Width = 80, DialogResult = DialogResult.OK };
+            var cancel = new Button { Text = "Cancel", Left = 208, Top = 52, Width = 80, DialogResult = DialogResult.Cancel };
+            Controls.Add(_box); Controls.Add(ok); Controls.Add(cancel);
+            AcceptButton = ok; CancelButton = cancel;
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (DialogResult == DialogResult.OK) Value = _box.Text.Trim();
+            base.OnFormClosing(e);
+        }
+    }
 
     /// <summary>Small editor for a data file's type / number / size.</summary>
     private sealed class DataSpecForm : Form

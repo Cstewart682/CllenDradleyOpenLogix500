@@ -1342,6 +1342,38 @@ Section("ASCII data file exchange");
 }
 
 // ============================================================================
+Section("Program management (add / rename / delete)");
+{
+    var proj = NewProject();
+    Check(proj.Programs.Count == 1 && proj.MainProgram.Name == "LAD2", "new project has one main program");
+
+    var sbr = proj.AddProgram("LAD1");
+    Check(proj.Programs.Count == 2 && !sbr.IsMain, "add program creates a subroutine");
+
+    bool dup = false;
+    try { proj.AddProgram("LAD1"); } catch (InvalidOperationException) { dup = true; }
+    Check(dup, "duplicate program name refused");
+
+    bool reserved = false;
+    try { proj.AddProgram("LAD2"); } catch (InvalidOperationException) { reserved = true; }
+    Check(reserved, "reserved main name refused for a new program");
+
+    proj.RenameProgram(sbr, "LAD3");
+    Check(sbr.Name == "LAD3", "rename subroutine works");
+
+    bool mainRename = false;
+    try { proj.RenameProgram(proj.MainProgram, "X"); } catch (InvalidOperationException) { mainRename = true; }
+    Check(mainRename, "main program cannot be renamed");
+
+    proj.RemoveProgram(sbr);
+    Check(proj.Programs.Count == 1, "delete subroutine works");
+
+    bool mainDel = false;
+    try { proj.RemoveProgram(proj.MainProgram); } catch (InvalidOperationException) { mainDel = true; }
+    Check(mainDel, "main program cannot be deleted");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

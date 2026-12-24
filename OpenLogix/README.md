@@ -28,8 +28,8 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 - **Find / Replace** (Ctrl+F) across instructions, operands and comments, a **Cross-Reference**
   report, and **Go To** a rung or data table.
 - A modeless **Project Organizer** tree (programs → rungs, data files) that jumps to any rung or
-  table, plus **create / delete / resize data tables**, **ASCII export / import** of a table, and a
-  **Project Statistics** report.
+  table, plus **add / rename / delete program files**, **create / delete / resize data tables**,
+  **ASCII export / import** of a table, and a **Project Statistics** report.
 
 **Watch it run**
 - A built-in scan engine simulates the controller: branches, MCR zones, JMP/LBL, JSR/SBR/RET,

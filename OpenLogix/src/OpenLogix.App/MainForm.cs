@@ -614,10 +614,19 @@ public sealed class MainForm : Form
         _organizer.BringToFront();
     }
 
-    /// <summary>A data file was created/deleted/resized in the organizer: refresh the monitor.</summary>
+    /// <summary>
+    /// The organizer changed the project (program or data file added/removed/renamed): refresh the
+    /// program combo, the canvas and the data monitor so all views stay in sync.
+    /// </summary>
     private void OnOrganizerChanged()
     {
+        int keep = _programBox.SelectedIndex;
+        PopulatePrograms();
+        if (keep >= 0 && keep < _programBox.Items.Count) _programBox.SelectedIndex = keep;
+        if (_programBox.SelectedIndex >= 0)
+            _canvas.ShowProgram(_project.Programs[_programBox.SelectedIndex]);
         _dataMonitor.SetProject(_project);
+        _undo.Reset();
         UpdateEditCommands();
     }
 

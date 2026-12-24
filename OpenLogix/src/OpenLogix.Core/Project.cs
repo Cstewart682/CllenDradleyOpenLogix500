@@ -47,5 +47,46 @@ public sealed class Project
     /// <summary>Subroutine programs (SBR files), in file-number order.</summary>
     public IEnumerable<LadderProgram> Subroutines => Programs.Where(p => !p.IsMain);
 
+    /// <summary>
+    /// Adds a subroutine program with a unique, non-empty, non-reserved name. MicroLogix has a
+    /// single main file, so LAD2/LADDER/MAIN are refused for new files.
+    /// </summary>
+    public LadderProgram AddProgram(string name)
+    {
+        ValidateProgramName(name, ignore: null);
+        var p = new LadderProgram { Name = name.Trim() };
+        Programs.Add(p);
+        return p;
+    }
+
+    /// <summary>Renames a non-main program to a unique, non-reserved name.</summary>
+    public void RenameProgram(LadderProgram program, string newName)
+    {
+        if (program.IsMain) throw new InvalidOperationException("The main ladder file cannot be renamed.");
+        ValidateProgramName(newName, ignore: program);
+        program.Name = newName.Trim();
+    }
+
+    /// <summary>Removes a subroutine program. The main file and the last remaining program are protected.</summary>
+    public void RemoveProgram(LadderProgram program)
+    {
+        if (program.IsMain) throw new InvalidOperationException("The main ladder file cannot be deleted.");
+        if (Programs.Count <= 1) throw new InvalidOperationException("A project must keep at least one program file.");
+        Programs.Remove(program);
+    }
+
+    private void ValidateProgramName(string name, LadderProgram? ignore)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Program name is required.", nameof(name));
+        name = name.Trim();
+        foreach (var p in Programs)
+            if (!ReferenceEquals(p, ignore) && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"A program named '{name}' already exists.");
+        if (name.Equals("LAD2", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("LADDER", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("MAIN", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"'{name}' is reserved for the main ladder file.");
+    }
+
     public override string ToString() => $"{Name} — {Processor.Name}, {Programs.Count} program file(s)";
 }

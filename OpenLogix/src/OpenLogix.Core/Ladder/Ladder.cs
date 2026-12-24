@@ -93,7 +93,7 @@ public sealed class Rung
 /// </summary>
 public sealed class LadderProgram
 {
-    public required string Name { get; init; }
+    public required string Name { get; set; }
     public string Comment { get; set; } = "";
     public List<Rung> Rungs { get; } = new();
 
