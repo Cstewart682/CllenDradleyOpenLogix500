@@ -1306,6 +1306,42 @@ Section("Data file management + instruction clipboard");
 }
 
 // ============================================================================
+Section("ASCII data file exchange");
+{
+    // -- word file round-trip.
+    var n7 = new DataFile("N", 7, 4);
+    n7.SetWord(0, 0, 10); n7.SetWord(1, 0, 20); n7.SetWord(3, 0, 65535);
+    string txt = AsciiDataFile.Export(n7);
+    var n7b = new DataFile("N", 7, 4);
+    int applied = AsciiDataFile.Import(n7b, txt);
+    Check(applied == 4 && n7b.GetWord(0) == 10 && n7b.GetWord(1) == 20 && n7b.GetWord(3) == 65535,
+          "ASCII word round-trip preserves values");
+
+    // -- bit file round-trip.
+    var b3 = new DataFile("B", 3, 2, 1, true);
+    b3.SetBit(0, 3, true); b3.SetBit(1, 15, true);
+    string btxt = AsciiDataFile.Export(b3);
+    var b3b = new DataFile("B", 3, 2, 1, true);
+    int bApplied = AsciiDataFile.Import(b3b, btxt);
+    Check(bApplied == 32 && b3b.GetBit(0, 3) && b3b.GetBit(1, 15) && !b3b.GetBit(0, 0),
+          "ASCII bit round-trip preserves bits");
+
+    // -- comments and blanks are ignored.
+    int c = AsciiDataFile.Import(n7b, "# header\n\nN7:0 99\n");
+    Check(c == 1 && n7b.GetWord(0) == 99, "ASCII import skips comments and blanks");
+
+    // -- malformed input is rejected.
+    bool threw = false;
+    try { AsciiDataFile.Import(n7b, "N7:0 notanumber\n"); } catch (FormatException) { threw = true; }
+    Check(threw, "ASCII import rejects a bad value");
+
+    // -- multi-word (timer) files are refused.
+    bool notSup = false;
+    try { AsciiDataFile.Export(new DataFile("T", 4, 2, 3)); } catch (NotSupportedException) { notSup = true; }
+    Check(notSup, "ASCII export rejects a multi-word (timer) file");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

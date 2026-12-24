@@ -1,3 +1,4 @@
+using System.IO;
 using OpenLogix.Core;
 
 namespace OpenLogix.App;
@@ -46,6 +47,8 @@ public sealed class ProjectOrganizerForm : Form
         bar.Items.Add(Btn("New Data File", (_, _) => CreateDataFile()));
         bar.Items.Add(Btn("Delete", (_, _) => DeleteDataFile()));
         bar.Items.Add(Btn("Resize", (_, _) => ResizeDataFile()));
+        bar.Items.Add(Btn("Export ASCII", (_, _) => ExportAscii()));
+        bar.Items.Add(Btn("Import ASCII", (_, _) => ImportAscii()));
         bar.Items.Add(new ToolStripSeparator());
         bar.Items.Add(Btn("Refresh", (_, _) => BuildTree()));
         Controls.Add(bar);
@@ -56,6 +59,8 @@ public sealed class ProjectOrganizerForm : Form
         menu.Items.Add("New Data File…", null, (_, _) => CreateDataFile());
         menu.Items.Add("Delete Data File", null, (_, _) => DeleteDataFile());
         menu.Items.Add("Resize Data File…", null, (_, _) => ResizeDataFile());
+        menu.Items.Add("Export ASCII…", null, (_, _) => ExportAscii());
+        menu.Items.Add("Import ASCII…", null, (_, _) => ImportAscii());
         _tree.ContextMenuStrip = menu;
 
         BuildTree();
@@ -162,6 +167,45 @@ public sealed class ProjectOrganizerForm : Form
         f.Resize(dlg.Elements);
         Changed?.Invoke();
         BuildTree();
+    }
+
+    private void ExportAscii()
+    {
+        var f = SelectedFile();
+        if (f is null) { Info("Select a data file first."); return; }
+        try
+        {
+            using var sfd = new SaveFileDialog
+            {
+                Title = $"Export {f.Name} as ASCII",
+                Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+                FileName = $"{f.Name}.txt",
+            };
+            if (sfd.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(sfd.FileName, AsciiDataFile.Export(f));
+            Info($"Exported {f.Name} to\n{sfd.FileName}");
+        }
+        catch (Exception ex) { Info("Export failed: " + ex.Message); }
+    }
+
+    private void ImportAscii()
+    {
+        var f = SelectedFile();
+        if (f is null) { Info("Select a data file first."); return; }
+        try
+        {
+            using var ofd = new OpenFileDialog
+            {
+                Title = $"Import ASCII into {f.Name}",
+                Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            };
+            if (ofd.ShowDialog(this) != DialogResult.OK) return;
+            int n = AsciiDataFile.Import(f, File.ReadAllText(ofd.FileName));
+            Changed?.Invoke();
+            BuildTree();
+            Info($"Imported {n} value(s) into {f.Name}.");
+        }
+        catch (Exception ex) { Info("Import failed: " + ex.Message); }
     }
 
     private void Info(string msg) =>
