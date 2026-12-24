@@ -41,11 +41,14 @@ public sealed class MainForm : Form
 
     private ToolStripMenuItem _miMonitor = null!;
     private ToolStripMenuItem _miUndo = null!, _miRedo = null!, _miCopy = null!, _miCut = null!,
-        _miPaste = null!, _miFind = null!;
+        _miPaste = null!, _miFind = null!, _miCopyInst = null!, _miPasteInst = null!;
     private ToolStripButton _tbUndo = null!, _tbRedo = null!;
 
     /// <summary>Ladder undo/redo history, scoped to the program file currently being edited.</summary>
     private readonly LadderUndoManager _undo = new();
+
+    /// <summary>Modeless project organizer; created on demand and kept in sync with the project.</summary>
+    private ProjectOrganizerForm? _organizer;
 
     public MainForm(Project project, bool goOnline = false)
     {
@@ -93,6 +96,10 @@ public sealed class MainForm : Form
         editMenu.DropDownItems.Add(_miCut);
         editMenu.DropDownItems.Add(_miCopy);
         editMenu.DropDownItems.Add(_miPaste);
+        _miCopyInst = Mi("Copy &Instruction", Keys.None, (_, _) => CopyInstruction());
+        _miPasteInst = Mi("&Paste Instruction", Keys.None, (_, _) => PasteInstruction());
+        editMenu.DropDownItems.Add(_miCopyInst);
+        editMenu.DropDownItems.Add(_miPasteInst);
         editMenu.DropDownItems.Add(new ToolStripSeparator());
         _miFind = Mi("&Find / Replace…", Keys.Control | Keys.F, (_, _) => FindReplace());
         editMenu.DropDownItems.Add(_miFind);
@@ -122,6 +129,9 @@ public sealed class MainForm : Form
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
         viewMenu.DropDownItems.Add(Mi("&Cross-Reference…", Keys.None, (_, _) => ShowCrossReference()));
         viewMenu.DropDownItems.Add(Mi("&Go To…", Keys.None, (_, _) => ShowGoTo()));
+        viewMenu.DropDownItems.Add(new ToolStripSeparator());
+        viewMenu.DropDownItems.Add(Mi("Project &Organizer…", Keys.None, (_, _) => ShowOrganizer()));
+        viewMenu.DropDownItems.Add(Mi("Project &Statistics…", Keys.None, (_, _) => ShowProjectStats()));
 
         var onlineMenu = new ToolStripMenuItem("&Online");
         onlineMenu.DropDownItems.Add(Mi("&Go Online", Keys.F2, (_, _) => GoOnline()));
@@ -234,6 +244,8 @@ public sealed class MainForm : Form
         _canvas.SetProject(project);
         _dataMonitor.SetProject(project);
         _undo.Reset();
+        _organizer?.Close();
+        _organizer = null;
         _dirty = false;
         UpdateTitle();
         UpdateStatusStrip();
@@ -551,6 +563,57 @@ public sealed class MainForm : Form
         UpdateEditCommands();
     }
 
+    private void CopyInstruction()
+    {
+        if (_canvas.CopySelectedInstruction())
+        {
+            _lblWarn.Text = "Instruction copied to the clipboard.";
+            _lblWarn.ForeColor = SystemColors.GrayText;
+        }
+        UpdateEditCommands();
+    }
+
+    private void PasteInstruction()
+    {
+        bool ok = _canvas.PasteInstruction();
+        _lblWarn.Text = ok ? "Instruction pasted." : "No instruction on the clipboard.";
+        _lblWarn.ForeColor = ok ? SystemColors.GrayText : Color.DarkOrange;
+        UpdateEditCommands();
+    }
+
+    /// <summary>Opens the modeless project organizer and keeps it wired to the live project.</summary>
+    private void ShowOrganizer()
+    {
+        if (_organizer is null || _organizer.IsDisposed)
+        {
+            _organizer = new ProjectOrganizerForm(_project,
+                (prog, rung) =>
+                {
+                    if (prog >= 0 && prog < _project.Programs.Count && _programBox.SelectedIndex != prog)
+                        _programBox.SelectedIndex = prog;   // fires OnProgramChanged → ShowProgram
+                    _canvas.NavigateTo(rung, -1);
+                },
+                name => _dataMonitor.SelectFile(name));
+            _organizer.Changed += OnOrganizerChanged;
+            _organizer.FormClosed += (_, _) => _organizer = null;
+        }
+        _organizer.Show(this);
+        _organizer.BringToFront();
+    }
+
+    /// <summary>A data file was created/deleted/resized in the organizer: refresh the monitor.</summary>
+    private void OnOrganizerChanged()
+    {
+        _dataMonitor.SetProject(_project);
+        UpdateEditCommands();
+    }
+
+    private void ShowProjectStats()
+    {
+        using var dlg = new ProjectStatsForm(_project);
+        dlg.ShowDialog(this);
+    }
+
     /// <summary>Jump the editor to a program/rung/element found by Find or Cross-Reference.</summary>
     private void NavigateToMatch(string programName, int rungIndex, int elemIndex)
     {
@@ -621,6 +684,8 @@ public sealed class MainForm : Form
         _miCopy.Enabled = _canvas.HasRungSelection;
         _miCut.Enabled = _canvas.HasRungSelection;
         _miPaste.Enabled = LadderClipboard.HasContents;
+        _miCopyInst.Enabled = _canvas.TryGetSelectedInstruction(out _, out _, out _);
+        _miPasteInst.Enabled = LadderClipboard.HasInstruction;
         _miFind.Enabled = _project is not null;
     }
 

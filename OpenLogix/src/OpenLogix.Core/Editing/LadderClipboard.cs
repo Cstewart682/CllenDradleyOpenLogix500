@@ -25,6 +25,21 @@ public static class LadderClipboard
 
     public static void Clear() => _contents = null;
 
+    // ---- instruction-level clipboard ---------------------------------------------------------
+    private static Instruction? _instruction;
+
+    public static bool HasInstruction => _instruction is not null;
+
+    /// <summary>Deep-clones <paramref name="inst"/> into the instruction clipboard.</summary>
+    public static void CopyInstruction(Instruction inst) =>
+        _instruction = new Instruction(inst.Def, inst.Operands);
+
+    /// <summary>A fresh clone of the copied instruction, or null when the clipboard is empty.</summary>
+    public static Instruction? GetInstructionClone() =>
+        _instruction is null ? null : new Instruction(_instruction.Def, _instruction.Operands);
+
+    public static void ClearInstruction() => _instruction = null;
+
     /// <summary>
     /// Inserts clones of the clipboard rungs into <paramref name="program"/> so the first copied
     /// rung lands at <paramref name="insertAt"/>; returns the number pasted.

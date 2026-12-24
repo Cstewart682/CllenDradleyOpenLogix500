@@ -1269,6 +1269,43 @@ Section("Editor productivity layer: snapshot/undo, search, cross-reference, clip
 }
 
 // ============================================================================
+Section("Data file management + instruction clipboard");
+{
+    // -- Resize preserves values up to the smaller size and zero-fills growth.
+    var f = new DataFile("N", 7, 3);
+    f.SetWord(0, 0, 10); f.SetWord(1, 0, 20); f.SetWord(2, 0, 30);
+    f.Resize(5);
+    Check(f.ElementCount == 5 && f.GetWord(0, 0) == 10 && f.GetWord(1, 0) == 20
+          && f.GetWord(2, 0) == 30 && f.GetWord(3, 0) == 0,
+          "resize grow preserves values and zero-fills");
+    f.Resize(2);
+    Check(f.ElementCount == 2 && f.GetWord(0, 0) == 10 && f.GetWord(1, 0) == 20,
+          "resize shrink keeps leading values");
+    bool threw = false;
+    try { f.Resize(-1); } catch (ArgumentOutOfRangeException) { threw = true; }
+    Check(threw, "resize rejects a negative size");
+
+    // -- Data model create + remove.
+    var model = DataModel.CreateForProcessor(ProcessorType.ML1200);
+    int before = model.Files.Count;
+    model.GetOrCreateFile("N", 20, 4);   // N20 is never a default table (defaults stop at N11)
+    Check(model.FindFile("N20") is not null && model.Files.Count == before + 1, "data model creates a file");
+    model.RemoveFile("N20");
+    Check(model.FindFile("N20") is null, "data model removes a file");
+
+    // -- Instruction clipboard: copies are independent of the source and of each other.
+    var inst = Ins("OTE", "B3:0/0");
+    LadderClipboard.CopyInstruction(inst);
+    Check(LadderClipboard.HasInstruction, "instruction clipboard holds a copy");
+    var clone = LadderClipboard.GetInstructionClone();
+    clone!.Operands[0] = "B3:0/5";
+    Check(inst.Operand(0) == "B3:0/0" && LadderClipboard.GetInstructionClone()!.Operand(0) == "B3:0/0",
+          "instruction clipboard clones are independent");
+    LadderClipboard.ClearInstruction();
+    Check(!LadderClipboard.HasInstruction, "instruction clipboard clears");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

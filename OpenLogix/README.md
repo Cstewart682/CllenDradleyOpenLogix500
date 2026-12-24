@@ -23,8 +23,11 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 - Insert / edit / delete instructions and operands, with a searchable instruction picker.
 - Build parallel branches (BST / NXB / BND), add / delete / move rungs, add rung comments.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y) — every edit is recorded, including right-click edits.
-- **Copy / Cut / Paste rungs**, **Find / Replace** (Ctrl+F) across instructions, operands and
-  comments, a **Cross-Reference** report, and **Go To** a rung or data table.
+- **Copy / Cut / Paste rungs** and **copy / paste individual instructions**.
+- **Find / Replace** (Ctrl+F) across instructions, operands and comments, a **Cross-Reference**
+  report, and **Go To** a rung or data table.
+- A modeless **Project Organizer** tree (programs → rungs, data files) that jumps to any rung or
+  table, plus **create / delete / resize data tables** and a **Project Statistics** report.
 
 **Watch it run**
 - A built-in scan engine simulates the controller: branches, MCR zones, JMP/LBL, JSR/SBR/RET,
@@ -45,7 +48,7 @@ You need the **.NET 8 SDK**.
 ```powershell
 dotnet build OpenLogix.sln                 # builds clean
 dotnet run --project src\OpenLogix.App     # launch the editor
-dotnet run --project src\OpenLogix.Smoke   # run the 198 self-tests (no hardware needed)
+dotnet run --project src\OpenLogix.Smoke   # run the 206 self-tests (no hardware needed)
 ```
 
 Then **File → Open…** and pick a `.RSS` or `.olx` file.

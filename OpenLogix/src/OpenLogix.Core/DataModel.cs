@@ -24,7 +24,7 @@ public sealed class DataFile
     public string Name => FileKey(Type, Number);
     public int ElementCount { get; set; }
     public int WordsPerElement { get; }
-    public int[] Words { get; }
+    public int[] Words { get; private set; }
 
     /// <summary>True when elements are addressed as bits (file:/elem/bit).</summary>
     public bool BitAddressable { get; }
@@ -44,6 +44,21 @@ public sealed class DataFile
         var f = new DataFile(Type, Number, ElementCount, WordsPerElement, BitAddressable);
         Array.Copy(Words, f.Words, Words.Length);
         return f;
+    }
+
+    /// <summary>
+    /// Grow or shrink the file. Existing element values are preserved up to the smaller of the old
+    /// and new sizes; grown elements read as zero. Raises when the new size is negative.
+    /// </summary>
+    public void Resize(int newElementCount)
+    {
+        if (newElementCount < 0) throw new ArgumentOutOfRangeException(nameof(newElementCount));
+        if (newElementCount == ElementCount) return;
+        var next = new int[newElementCount * WordsPerElement];
+        int copy = Math.Min(Words.Length, next.Length);
+        Array.Copy(Words, next, copy);
+        Words = next;
+        ElementCount = newElementCount;
     }
 
     private int WordIndex(int element, int offset = 0)

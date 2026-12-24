@@ -98,7 +98,7 @@ public sealed class LadderCanvas : ScrollableControl
     private readonly ContextMenuStrip _contextMenu;
     private readonly ToolStripMenuItem _miInsert, _miEditOp, _miComment, _miDelete;
     private readonly ToolStripMenuItem _miBst, _miNxb, _miBnd, _miAddRung, _miUp, _miDown;
-    private readonly ToolStripMenuItem _miCopy, _miCut, _miPaste;
+    private readonly ToolStripMenuItem _miCopy, _miCut, _miPaste, _miCopyInst, _miPasteInst;
 
     /// <summary>Raised after any structural ladder edit (form marks the project dirty).</summary>
     public event EventHandler? ProgramEdited;
@@ -132,6 +132,9 @@ public sealed class LadderCanvas : ScrollableControl
         _miCopy = Menu("Copy Rung", (_, _) => CopySelectedRung());
         _miCut = Menu("Cut Rung", (_, _) => CutSelectedRung());
         _miPaste = Menu("Paste Rung(s)", (_, _) => PasteRungs());
+        _contextMenu.Items.Add(new ToolStripSeparator());
+        _miCopyInst = Menu("Copy Instruction", (_, _) => CopySelectedInstruction());
+        _miPasteInst = Menu("Paste Instruction", (_, _) => PasteInstruction());
         _contextMenu.Items.Add(new ToolStripSeparator());
         _miDelete = Menu("Delete", (_, _) => DeleteSelected());
         _contextMenu.Items.Add(new ToolStripSeparator());
@@ -398,6 +401,32 @@ public sealed class LadderCanvas : ScrollableControl
         return n;
     }
 
+    /// <summary>Copies the selected instruction (deep clone) to the instruction clipboard.</summary>
+    public bool CopySelectedInstruction()
+    {
+        if (!TryGetSelectedInstruction(out _, out _, out var inst)) return false;
+        LadderClipboard.CopyInstruction(inst);
+        return true;
+    }
+
+    /// <summary>Inserts a clone of the clipboard instruction after the selected element. Returns true if pasted.</summary>
+    public bool PasteInstruction()
+    {
+        BeginEdit();
+        if (_program is null || !LadderClipboard.HasInstruction) return false;
+        var clone = LadderClipboard.GetInstructionClone();
+        if (clone is null) return false;
+        var rung = CurrentRung();
+        if (rung is null) { _pendingBefore = null; return false; }
+        int pos = _selElem >= 0 ? _selElem + 1 : rung.Elements.Count;
+        pos = Math.Clamp(pos, 0, rung.Elements.Count);
+        rung.Elements.Insert(pos, new RungElement(clone));
+        _selRung = _program.Rungs.IndexOf(rung);
+        _selElem = pos;
+        AfterEdit();
+        return true;
+    }
+
     /// <summary>Selects a rung/element and scrolls it into view (used by Find, Go To, cross-reference).</summary>
     public void NavigateTo(int rungIndex, int elemIndex = -1)
     {
@@ -480,6 +509,8 @@ public sealed class LadderCanvas : ScrollableControl
         _miCopy.Enabled = hasRung;
         _miCut.Enabled = hasRung;
         _miPaste.Enabled = hasProgram && LadderClipboard.HasContents;
+        _miCopyInst.Enabled = isInstr;
+        _miPasteInst.Enabled = hasProgram && LadderClipboard.HasInstruction;
         _miDelete.Enabled = hasElem || hasRung;
         _miBst.Enabled = hasProgram;
         _miNxb.Enabled = hasProgram;
