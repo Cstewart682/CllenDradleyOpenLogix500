@@ -27,6 +27,8 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 - **Copy / Cut / Paste rungs** and **copy / paste individual instructions**.
 - **Find / Replace** (Ctrl+F) across instructions, operands and comments, a **Cross-Reference**
   report, and **Go To** a rung or data table.
+- **Indexed** (`#N7:2`, offset from S:24) and **indirect** (`B3:[N7:1]/[N7:12]`) addressing,
+  evaluated by the scan engine exactly as the help pages describe.
 
 **Organize the project**
 - A modeless **Project Organizer** tree (programs → rungs, data files) that jumps to any rung or table.
@@ -52,7 +54,7 @@ You need the **.NET 8 SDK**.
 ```powershell
 dotnet build OpenLogix.sln                 # builds clean
 dotnet run --project OpenLogix/src/OpenLogix.App     # launch the editor
-dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 219 self-tests (no hardware needed)
+dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 230 self-tests (no hardware needed)
 ```
 
 Then **File → Open…** and pick a `.RSS` or `.olx` file.
@@ -98,7 +100,7 @@ implementation. Where a fact couldn't be sourced, the code says so instead of gu
 |---|---|
 | `OpenLogix/src/OpenLogix.Core` | Data model, scan engine, ladder model, RSS import/export, comm drivers, CPU catalog, editing services |
 | `OpenLogix/src/OpenLogix.App` | The WinForms editor (ladder canvas, data monitor, organizer, dialogs) |
-| `OpenLogix/src/OpenLogix.Smoke` | 219 self-tests, no hardware required |
+| `OpenLogix/src/OpenLogix.Smoke` | 230 self-tests, no hardware required |
 | `OpenLogix/src/OpenLogix.RssProbe` | CLI diagnostics for import/export/scan |
 | `STATE-NNN.md` | Numbered session logs: decoded facts, dead ends, next steps |
 

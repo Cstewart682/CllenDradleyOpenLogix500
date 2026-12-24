@@ -1374,6 +1374,54 @@ Section("Program management (add / rename / delete)");
 }
 
 // ============================================================================
+Section("Indexed and indirect addressing (help 199356 / 199357)");
+{
+    // -- parsing: '#' marks indexed; brackets carry substitute addresses.
+    Check(Address.TryParse("#N7:2", out var idx) && idx.IsIndexed && idx.Element == 2
+          && idx.ToString() == "#N7:2",
+          "indexed parse keeps '#' and the base element");
+    Check(Address.TryParse("B3:[N7:1]/[N7:12]", out var ind) && ind.IsBit
+          && ind.ElementSub is not null && ind.BitSub is not null,
+          "indirect parse captures element and bit substitutes");
+    Check(Address.TryParse("N7:2", out var plain) && !plain.IsIndexed && plain.ElementSub is null,
+          "plain parse unchanged");
+
+    var p = NewProject();
+    SetWord(p, "N7:7", 4242);
+    SetWord(p, "S:24", 5);
+    Check(GetWord(p, "#N7:2") == 4242, "indexed read applies the S:24 offset");
+    SetWord(p, "#N7:2", 99);
+    Check(GetWord(p, "N7:7") == 99, "indexed write lands on the offset element");
+    SetWord(p, "N7:2", 111);
+    SetWord(p, "S:24", 65536 - 5);   // -5 interpreted as signed 16-bit
+    Check(GetWord(p, "#N7:7") == 111, "negative index reads below the base element");
+
+    // -- indirect: substitutes supply element/bit numbers at access time.
+    SetWord(p, "N7:1", 3);
+    SetWord(p, "N7:3", 777);
+    Check(GetWord(p, "N7:[N7:1]") == 777, "indirect element substitutes N7:3");
+    SetBit(p, "B3:3/2", true);
+    SetBit(p, "B3:0/2", true);
+    SetWord(p, "N7:12", 2);
+    Check(GetBit(p, "B3:0/[N7:12]"), "indirect bit substitutes bit 2");
+    Check(GetBit(p, "B3:[N7:1]/[N7:12]"), "full indirect address reads the substituted element/bit");
+
+    SetWord(p, "N7:1", 5000);
+    bool threw = false;
+    try { GetWord(p, "N7:[N7:1]"); } catch (ArgumentOutOfRangeException) { threw = true; }
+    Check(threw, "out-of-range indirect element throws");
+
+    // -- scan integration: an OTE drives the indirect address.
+    var p2 = NewProject();
+    p2.MainProgram.Rungs.Add(MkRung(0, Ins("XIC", "I:0/0"), Ins("OTE", "N7:[N7:1]")));
+    var sc = NewScanner(p2);
+    SetWord(p2, "N7:1", 4);
+    SetBit(p2, "I:0/0", true);
+    sc.ScanOnce();
+    Check(GetWord(p2, "N7:4") != 0, "scan drives an indirect OTE");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

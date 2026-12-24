@@ -162,10 +162,47 @@ public sealed class DataModel
         return f;
     }
 
+    /// <summary>Status word that carries the indexed-address offset (help 199356).</summary>
+    private const int IndexOffsetWord = 24;
+
+    /// <summary>
+    /// Resolve indexed / indirect addressing to a concrete literal address (help 199356 / 199357):
+    /// bracketed substitute addresses supply the element and/or bit numbers at access time, and a
+    /// leading '#' adds the signed offset held in S:24. Plain addresses pass through unchanged.
+    /// </summary>
+    private Address Resolve(Address a)
+    {
+        if (!a.IsIndexed && a.ElementSub is null && a.BitSub is null) return a;
+
+        int element = a.Element;
+        int bit = a.Bit;
+        if (a.ElementSub is { } es) element = GetWord(es.Value);
+        if (a.BitSub is { } bs) bit = GetWord(bs.Value);
+        if (a.IsIndexed)
+        {
+            var sFile = ResolveFile(new Address("S", 0, 0));
+            if (IndexOffsetWord >= sFile.ElementCount)
+                throw new ArgumentOutOfRangeException(nameof(a),
+                    $"{a} needs status word S:{IndexOffsetWord}; {sFile.Name} has {sFile.ElementCount} elements.");
+            element += (short)sFile.GetWord(IndexOffsetWord);   // offset is signed
+        }
+
+        if (a.BitSub is not null)
+        {
+            int max = a.FileType is "I" or "O" ? 255 : 15;
+            if (bit < 0 || bit > max)
+                throw new ArgumentOutOfRangeException(nameof(a),
+                    $"Indirect bit {bit} from {a.BitSub} is out of range for {a} (0..{max}).");
+        }
+        if (bit < 0) bit = 0;   // an indirect reference is always a bit reference once BitSub supplied it
+        return new Address(a.FileType, a.FileNumber, element, a.IsBit ? bit : -1, a.Qualifier);
+    }
+
     // ---- Address-based access ----------------------------------------------------
 
     public int GetWord(Address a)
     {
+        a = Resolve(a);
         var f = ResolveFile(a);
         if (a.IsWordQual) return f.GetWord(a.Element, a.Qualifier == "ACC" ? 2 : 1);
         if (a.IsQualBit) return GetQualifiedWord(f, a);
@@ -174,6 +211,7 @@ public sealed class DataModel
 
     public void SetWord(Address a, int value)
     {
+        a = Resolve(a);
         var f = ResolveFile(a);
         if (a.IsQualBit) throw new InvalidOperationException($"Cannot write whole word through qualified bit {a}.");
         if (a.IsWordQual && a.Element >= f.ElementCount)
@@ -185,6 +223,7 @@ public sealed class DataModel
 
     public bool GetBit(Address a)
     {
+        a = Resolve(a);
         var f = ResolveFile(a);
         if (a.IsWordQual) throw new InvalidOperationException($"{a} is a word reference, not a bit.");
         if (a.IsQualBit) return (GetQualifiedWord(f, a) & 1) != 0;
@@ -198,6 +237,7 @@ public sealed class DataModel
 
     public void SetBit(Address a, bool value)
     {
+        a = Resolve(a);
         var f = ResolveFile(a);
         if (a.IsWordQual) throw new InvalidOperationException($"{a} is a word reference, not a bit.");
         if (a.IsQualBit) throw new InvalidOperationException($"Cannot write qualified bit {a} directly.");

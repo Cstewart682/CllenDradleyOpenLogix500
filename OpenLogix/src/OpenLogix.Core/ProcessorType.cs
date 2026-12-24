@@ -39,6 +39,18 @@ public sealed class ProcessorType
     /// <summary>Number of words in the output image (O) file.</summary>
     public int OutputImageWords { get; init; }
 
+    /// <summary>
+    /// Indexed addressing ('#', offset from S:24) is valid on every MicroLogix model
+    /// (help 199356: SLC 5/02+ and MicroLogix 1000).
+    /// </summary>
+    public bool SupportsIndexed { get; init; } = true;
+
+    /// <summary>
+    /// Indirect addressing (bracketed substitutes) requires MicroLogix 1100+ / SLC 5/03 OS302+
+    /// (help 199357); the MicroLogix 1000 does not support it.
+    /// </summary>
+    public bool SupportsIndirect { get; init; } = true;
+
     public static readonly ProcessorType ML1000 = new()
     {
         Name = "MicroLogix 1000",
@@ -48,6 +60,7 @@ public sealed class ProcessorType
         MemoryWords = 2048,
         InputImageWords = 1,
         OutputImageWords = 1,
+        SupportsIndirect = false,   // help 199357: indirect needs MicroLogix 1100+
         DefaultDataFiles = DefaultFiles(ioIn: 1, ioOut: 1, integers: 4),
     };
 
@@ -124,7 +137,8 @@ public sealed class ProcessorType
         {
             ["I"] = ioIn,     // input image (words)
             ["O"] = ioOut,    // output image (words)
-            ["S"] = 16,       // status
+            // Status: at least 26 words — S:24 carries the indexed-address offset (help 199356).
+            ["S"] = 26,
             ["B3"] = 10,      // binary (bit) file — words, 16 bits each
             ["R6"] = 10,      // control (word) file
             ["T4"] = 22,      // timers: 3 words each (control, preset, accum)
