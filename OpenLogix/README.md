@@ -23,6 +23,7 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 - Insert / edit / delete instructions and operands, with a searchable instruction picker.
 - Build parallel branches (BST / NXB / BND), add / delete / move rungs, add rung comments.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y) — every edit is recorded, including right-click edits.
+- **Ladder zoom** (Ctrl+wheel, the `Zoom +/−` toolbar buttons, or View → Zoom), 40%–300%.
 - **Copy / Cut / Paste rungs** and **copy / paste individual instructions**.
 - **Find / Replace** (Ctrl+F) across instructions, operands and comments, a **Cross-Reference**
   report, and **Go To** a rung or data table.

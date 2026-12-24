@@ -90,6 +90,10 @@ public sealed class LadderCanvas : ScrollableControl
     private Scanner? _scanner;
     private readonly List<RungLayout> _layouts = new();
     private readonly List<HitRegion> _hits = new();
+
+    /// <summary>Zoom factor applied to all ladder geometry (1.0 = 100%). Clamped to 40%–300%.</summary>
+    private float _zoom = 1.0f;
+    public float Zoom => _zoom;
     private int _selRung = -1;
     private int _selElem = -1;   // index into rung.Elements; -1 = rung-level selection
     private int _contentWidth = 800;
@@ -444,8 +448,8 @@ public sealed class LadderCanvas : ScrollableControl
     {
         if (rungIndex < 0 || rungIndex >= _layouts.Count) return;
         var rl = _layouts[rungIndex];
-        int targetY = Math.Max(0, rl.Y - RowH);
-        int maxY = Math.Max(0, _contentHeight - ClientSize.Height);
+        int targetY = Math.Max(0, (int)((rl.Y - RowH) * _zoom));
+        int maxY = Math.Max(0, (int)(_contentHeight * _zoom) - ClientSize.Height);
         targetY = Math.Min(targetY, maxY);
         AutoScrollPosition = new Point(AutoScrollPosition.X, -targetY);
     }
@@ -633,7 +637,8 @@ public sealed class LadderCanvas : ScrollableControl
 
         _contentWidth = Math.Max(maxW + 24, 720);
         _contentHeight = Math.Max(y + BottomPad, 200);
-        AutoScrollMinSize = new Size(_contentWidth, _contentHeight);
+        // The scroll extent is the on-screen (scaled) size of the logical content.
+        AutoScrollMinSize = new Size((int)(_contentWidth * _zoom), (int)(_contentHeight * _zoom));
         Invalidate();
     }
 
@@ -646,6 +651,7 @@ public sealed class LadderCanvas : ScrollableControl
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         g.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
+        g.ScaleTransform(_zoom, _zoom);
         _hits.Clear();
 
         if (_program is null)
@@ -943,7 +949,8 @@ public sealed class LadderCanvas : ScrollableControl
         if (e.Button != MouseButtons.Left) return;
         Focus();
 
-        var content = new Point(e.X - AutoScrollPosition.X, e.Y - AutoScrollPosition.Y);
+        // Device point → logical point (undo the scroll translate and the zoom scale).
+        var content = new Point((int)((e.X - AutoScrollPosition.X) / _zoom), (int)((e.Y - AutoScrollPosition.Y) / _zoom));
 
         int hitIndex = -1;
         for (int i = _hits.Count - 1; i >= 0; i--)
@@ -987,6 +994,35 @@ public sealed class LadderCanvas : ScrollableControl
             if (y >= _layouts[i].Y && y < _layouts[i].Y + _layouts[i].Height)
                 return i;
         return -1;
+    }
+
+    // ---- zoom ------------------------------------------------------------------------------------
+
+    public void ZoomIn() => SetZoom(_zoom * 1.25f);
+    public void ZoomOut() => SetZoom(_zoom / 1.25f);
+    public void ZoomReset() => SetZoom(1.0f);
+
+    /// <summary>Sets the zoom factor (clamped 40%–300%) and re-lays-out / re-paints.</summary>
+    public void SetZoom(float z)
+    {
+        z = Math.Clamp(z, 0.4f, 3.0f);
+        if (Math.Abs(z - _zoom) < 0.001f) return;
+        _zoom = z;
+        Relayout();
+        Invalidate();
+        ZoomChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Raised after the zoom factor changes (form updates the status bar).</summary>
+    public event EventHandler? ZoomChanged;
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        // Ctrl+wheel zooms (RSLogix convention); plain wheel leaves scrolling to the scrollbars.
+        if ((ModifierKeys & Keys.Control) != Keys.Control) return;
+        if (e.Delta > 0) ZoomIn();
+        else if (e.Delta < 0) ZoomOut();
     }
 
     // ---- disposal ---------------------------------------------------------------------------------

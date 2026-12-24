@@ -38,12 +38,17 @@ internal static class Program
             return;
         }
 
-        // OpenLogix.exe --demo --shot=FILE — demo mode that captures a PNG of the window
-        // after the scan timer has run, then exits. Used for automated visual checks.
-        if (args.Length == 2 && args[0] == "--demo" && args[1].StartsWith("--shot=", StringComparison.Ordinal))
+        // OpenLogix.exe --demo --shot=FILE [--zoom=N] — demo mode that captures a PNG of the
+        // window after the scan timer has run, then exits. --zoom presets the ladder zoom so
+        // zoomed rendering can be checked visually. Used for automated visual checks.
+        if (args.Length >= 2 && args[0] == "--demo" && args[1].StartsWith("--shot=", StringComparison.Ordinal))
         {
             string shotPath = args[1]["--shot=".Length..];
             var form = new MainForm(DemoProject(), goOnline: true);
+            foreach (var a in args)
+                if (a.StartsWith("--zoom=", StringComparison.Ordinal) &&
+                    float.TryParse(a["--zoom=".Length..], out var zoom) && zoom > 0)
+                    form.DevSetZoom(zoom);
             form.Shown += async (_, _) =>
             {
                 await Task.Delay(2500);   // let several scans + the timer run

@@ -33,6 +33,7 @@ public sealed class MainForm : Form
     private ToolStripStatusLabel _lblWarn = null!;
     private ToolStripStatusLabel _lblMcr = null!;
     private ToolStripStatusLabel _lblLink = null!;
+    private ToolStripStatusLabel _lblZoom = null!;
     private ToolStripStatusLabel _lblFile = null!;
 
     // DF1 serial link (RSLinx-equivalent driver layer); session only, not auto-persisted.
@@ -132,6 +133,12 @@ public sealed class MainForm : Form
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
         viewMenu.DropDownItems.Add(Mi("Project &Organizer…", Keys.None, (_, _) => ShowOrganizer()));
         viewMenu.DropDownItems.Add(Mi("Project &Statistics…", Keys.None, (_, _) => ShowProjectStats()));
+        viewMenu.DropDownItems.Add(new ToolStripSeparator());
+        var zoomMenu = new ToolStripMenuItem("Zoom");
+        zoomMenu.DropDownItems.Add(Mi("Zoom &In", Keys.None, (_, _) => _canvas.ZoomIn()));
+        zoomMenu.DropDownItems.Add(Mi("Zoom &Out", Keys.None, (_, _) => _canvas.ZoomOut()));
+        zoomMenu.DropDownItems.Add(Mi("&Actual Size (100%)", Keys.None, (_, _) => _canvas.ZoomReset()));
+        viewMenu.DropDownItems.Add(zoomMenu);
 
         var onlineMenu = new ToolStripMenuItem("&Online");
         onlineMenu.DropDownItems.Add(Mi("&Go Online", Keys.F2, (_, _) => GoOnline()));
@@ -162,6 +169,10 @@ public sealed class MainForm : Form
         tool.Items.Add(Tb("Delete", (_, _) => _canvas.DeleteSelected()));
         tool.Items.Add(Tb("Find…", (_, _) => FindReplace()));
         tool.Items.Add(new ToolStripSeparator());
+        tool.Items.Add(Tb("Zoom −", (_, _) => _canvas.ZoomOut()));
+        tool.Items.Add(Tb("Zoom +", (_, _) => _canvas.ZoomIn()));
+        tool.Items.Add(Tb("100%", (_, _) => _canvas.ZoomReset()));
+        tool.Items.Add(new ToolStripSeparator());
         tool.Items.Add(Tb("Go Online", (_, _) => GoOnline()));
         tool.Items.Add(Tb("Stop", (_, _) => StopOnline()));
         tool.Items.Add(Tb("Reset Fault", (_, _) => ResetFault()));
@@ -183,6 +194,7 @@ public sealed class MainForm : Form
 
         _canvas = new LadderCanvas { Dock = DockStyle.Fill };
         _canvas.ProgramEdited += (_, _) => MarkDirty();
+        _canvas.ZoomChanged += (_, _) => UpdateZoomLabel();
 
         _dataMonitor = new DataMonitorControl { Dock = DockStyle.Fill };
         _dataMonitor.DataEdited += (_, _) => MarkDirty();
@@ -203,8 +215,9 @@ public sealed class MainForm : Form
         _lblWarn = new ToolStripStatusLabel("") { BorderSides = ToolStripStatusLabelBorderSides.Left };
         _lblMcr = new ToolStripStatusLabel("");
         _lblLink = new ToolStripStatusLabel("PLC link: none");
+        _lblZoom = new ToolStripStatusLabel("100%") { ToolTipText = "Ladder zoom (Ctrl+wheel to zoom)" };
         _lblFile = new ToolStripStatusLabel("") { Spring = true, TextAlign = ContentAlignment.MiddleRight };
-        status.Items.AddRange(new ToolStripItem[] { _lblState, _lblScan, _lblWarn, _lblMcr, _lblLink, _lblFile });
+        status.Items.AddRange(new ToolStripItem[] { _lblState, _lblScan, _lblWarn, _lblMcr, _lblLink, _lblZoom, _lblFile });
 
         // Add order matters: Fill first, then edges; the menu strip last.
         Controls.Add(_split);
@@ -613,6 +626,11 @@ public sealed class MainForm : Form
         using var dlg = new ProjectStatsForm(_project);
         dlg.ShowDialog(this);
     }
+
+    private void UpdateZoomLabel() => _lblZoom.Text = $"{(int)(_canvas.Zoom * 100)}%";
+
+    /// <summary>Dev hook (used by the --shot --zoom=N capture): set the ladder zoom directly.</summary>
+    public void DevSetZoom(float z) => _canvas.SetZoom(z);
 
     /// <summary>Jump the editor to a program/rung/element found by Find or Cross-Reference.</summary>
     private void NavigateToMatch(string programName, int rungIndex, int elemIndex)
