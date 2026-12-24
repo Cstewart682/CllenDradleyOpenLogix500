@@ -1,4 +1,5 @@
 using OpenLogix.Core;
+using OpenLogix.Core.Editing;
 using OpenLogix.Core.Execution;
 using OpenLogix.Core.Instructions;
 using OpenLogix.Core.Ladder;
@@ -97,9 +98,24 @@ public sealed class LadderCanvas : ScrollableControl
     private readonly ContextMenuStrip _contextMenu;
     private readonly ToolStripMenuItem _miInsert, _miEditOp, _miComment, _miDelete;
     private readonly ToolStripMenuItem _miBst, _miNxb, _miBnd, _miAddRung, _miUp, _miDown;
+    private readonly ToolStripMenuItem _miCopy, _miCut, _miPaste;
 
     /// <summary>Raised after any structural ladder edit (form marks the project dirty).</summary>
     public event EventHandler? ProgramEdited;
+
+    /// <summary>
+    /// Undo/redo history the form attaches to this canvas. When set, every structural edit is
+    /// snapshotted before it is applied and recorded afterwards, so both the menu/toolbar and the
+    /// right-click menu edits are undoable. Null disables undo recording (e.g. in headless use).
+    /// </summary>
+    public LadderUndoManager? Undo { get; set; }
+
+    /// <summary>Pre-edit snapshot captured by <see cref="BeginEdit"/>; recorded in <see cref="AfterEdit"/>.</summary>
+    private LadderSnapshot? _pendingBefore;
+
+    /// <summary>True when a rung (not just an element) is currently selected — gates Copy/Cut.</summary>
+    public bool HasRungSelection =>
+        _program is not null && _selRung >= 0 && _selRung < _program.Rungs.Count;
 
     public LadderCanvas()
     {
@@ -112,6 +128,10 @@ public sealed class LadderCanvas : ScrollableControl
         _miInsert = Menu("Insert Instruction…", (_, _) => InsertInstructionAtSelection());
         _miEditOp = Menu("Edit Operand…", (_, _) => EditSelectedOperand());
         _miComment = Menu("Rung Comment…", (_, _) => EditRungComment());
+        _contextMenu.Items.Add(new ToolStripSeparator());
+        _miCopy = Menu("Copy Rung", (_, _) => CopySelectedRung());
+        _miCut = Menu("Cut Rung", (_, _) => CutSelectedRung());
+        _miPaste = Menu("Paste Rung(s)", (_, _) => PasteRungs());
         _contextMenu.Items.Add(new ToolStripSeparator());
         _miDelete = Menu("Delete", (_, _) => DeleteSelected());
         _contextMenu.Items.Add(new ToolStripSeparator());
@@ -175,10 +195,19 @@ public sealed class LadderCanvas : ScrollableControl
         return true;
     }
 
+    /// <summary>The program currently displayed (null when no project is loaded).</summary>
+    public LadderProgram? CurrentProgram => _program;
+
+    /// <summary>First operand of the selected instruction, for pre-filling Find; empty when none.</summary>
+    public string GetSelectedOperandText() =>
+        TryGetSelectedInstruction(out _, out _, out var inst) && inst.Operands.Count > 0
+            ? inst.Operands[0] : "";
+
     // ---- public API: editing (also used by the form's menus/toolbar) ---------------------------
 
     public void InsertInstructionAtSelection()
     {
+        BeginEdit();
         var rung = CurrentRung() ?? CreateRung();
         using var dlg = new InstructionPickerForm();
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Chosen is null) return;
@@ -195,6 +224,7 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void EditSelectedOperand()
     {
+        BeginEdit();
         if (!TryGetSelectedInstruction(out var rung, out var idx, out var inst)) return;
         using var dlg = new InstructionPickerForm(inst.Def, inst.Operands.ToArray());
         if (dlg.ShowDialog(this) == DialogResult.OK && dlg.Chosen is not null)
@@ -206,6 +236,7 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void EditRungComment()
     {
+        BeginEdit();
         var rung = CurrentRung();
         if (rung is null) return;
 
@@ -234,6 +265,7 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void DeleteSelected()
     {
+        BeginEdit();
         if (_program is null || _selRung < 0 || _selRung >= _program.Rungs.Count) return;
         var rung = _program.Rungs[_selRung];
 
@@ -252,6 +284,7 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void InsertBranchPair()
     {
+        BeginEdit();
         var rung = CurrentRung() ?? CreateRung();
         int pos = _selElem >= 0 ? _selElem + 1 : rung.Elements.Count;
         pos = Math.Clamp(pos, 0, rung.Elements.Count);
@@ -264,6 +297,7 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void InsertBranchToken(ElementRole role)
     {
+        BeginEdit();
         var rung = CurrentRung() ?? CreateRung();
         int pos = _selElem >= 0 ? _selElem + 1 : rung.Elements.Count;
         pos = Math.Clamp(pos, 0, rung.Elements.Count);
@@ -281,6 +315,7 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void AddRung()
     {
+        BeginEdit();
         if (_program is null) return;
         var rung = CreateRung();
         _selRung = _program.Rungs.IndexOf(rung);
@@ -290,6 +325,7 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void MoveRung(int delta)
     {
+        BeginEdit();
         if (_program is null || _selRung < 0) return;
         int j = _selRung + delta;
         if (j < 0 || j >= _program.Rungs.Count) return;
@@ -300,11 +336,89 @@ public sealed class LadderCanvas : ScrollableControl
 
     public void DeleteRung()
     {
+        BeginEdit();
         if (_program is null || _selRung < 0 || _selRung >= _program.Rungs.Count) return;
         _program.Rungs.RemoveAt(_selRung);
         _selRung = Math.Min(_selRung, _program.Rungs.Count - 1);
         _selElem = -1;
         AfterEdit();
+    }
+
+    // ---- undo/redo + clipboard + navigation (backed by OpenLogix.Core.Editing) -----------------
+
+    /// <summary>Captures the editable structure of the program currently shown (for undo).</summary>
+    public LadderSnapshot? CaptureLadderSnapshot() => _program is null ? null : LadderSnapshot.Capture(_program);
+
+    /// <summary>
+    /// Applies a snapshot in place and re-renders. Raises <see cref="ProgramEdited"/> so the form
+    /// marks the project dirty — an undo/redo is a model change, just like a typed edit.
+    /// </summary>
+    public void RestoreLadderSnapshot(LadderSnapshot snapshot)
+    {
+        if (_program is null || !string.Equals(snapshot.ProgramName, _program.Name, StringComparison.Ordinal)) return;
+        snapshot.Restore(_program);
+        for (int i = 0; i < _program.Rungs.Count; i++)
+            _program.Rungs[i].Number = i;
+        if (_selRung >= _program.Rungs.Count) _selRung = _program.Rungs.Count - 1;
+        _selElem = -1;
+        Relayout();
+        UpdateMenuState();
+        ProgramEdited?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Copies the selected rung (deep clone) to the editor clipboard.</summary>
+    public bool CopySelectedRung()
+    {
+        if (_program is null || _selRung < 0 || _selRung >= _program.Rungs.Count) return false;
+        LadderClipboard.Copy(_program.Rungs, _selRung, 1);
+        return true;
+    }
+
+    /// <summary>Cuts the selected rung: copies it to the clipboard, then deletes it.</summary>
+    public bool CutSelectedRung()
+    {
+        if (!CopySelectedRung()) return false;
+        DeleteRung();
+        return true;
+    }
+
+    /// <summary>Pastes the clipboard rungs after the selected rung (or appends). Returns the count pasted.</summary>
+    public int PasteRungs()
+    {
+        BeginEdit();
+        if (_program is null || !LadderClipboard.HasContents) return 0;
+        int at = _selRung >= 0 ? _selRung + 1 : _program.Rungs.Count;
+        int n = LadderClipboard.Paste(_program, at);
+        if (n > 0)
+        {
+            _selRung = Math.Min(at, _program.Rungs.Count - 1);
+            _selElem = -1;
+            AfterEdit();
+        }
+        return n;
+    }
+
+    /// <summary>Selects a rung/element and scrolls it into view (used by Find, Go To, cross-reference).</summary>
+    public void NavigateTo(int rungIndex, int elemIndex = -1)
+    {
+        if (_program is null || rungIndex < 0 || rungIndex >= _program.Rungs.Count) return;
+        _selRung = rungIndex;
+        _selElem = elemIndex;
+        if (elemIndex >= 0 && elemIndex >= _program.Rungs[rungIndex].Elements.Count)
+            _selElem = -1;
+        ScrollRungIntoView(rungIndex);
+        UpdateMenuState();
+        Invalidate();
+    }
+
+    private void ScrollRungIntoView(int rungIndex)
+    {
+        if (rungIndex < 0 || rungIndex >= _layouts.Count) return;
+        var rl = _layouts[rungIndex];
+        int targetY = Math.Max(0, rl.Y - RowH);
+        int maxY = Math.Max(0, _contentHeight - ClientSize.Height);
+        targetY = Math.Min(targetY, maxY);
+        AutoScrollPosition = new Point(AutoScrollPosition.X, -targetY);
     }
 
     // ---- editing helpers ---------------------------------------------------------------------
@@ -325,11 +439,29 @@ public sealed class LadderCanvas : ScrollableControl
         return _program.Rungs[^1];
     }
 
+    /// <summary>
+    /// Captures the pre-edit snapshot at the start of a structural edit. Recorded by
+    /// <see cref="AfterEdit"/> only if the edit actually changed the model, so dialog cancellations
+    /// and no-op attempts never pollute the undo history.
+    /// </summary>
+    private void BeginEdit() => _pendingBefore = _program is null ? null : LadderSnapshot.Capture(_program);
+
+    private void RecordUndoIfNeeded()
+    {
+        var before = _pendingBefore;
+        _pendingBefore = null;
+        if (before is null || Undo is null || _program is null) return;
+        var after = LadderSnapshot.Capture(_program);
+        if (before.Signature() != after.Signature())
+            Undo.Record(before);
+    }
+
     private void AfterEdit()
     {
         if (_program is not null)
             for (int i = 0; i < _program.Rungs.Count; i++)
                 _program.Rungs[i].Number = i;
+        RecordUndoIfNeeded();
         Relayout();
         UpdateMenuState();
         ProgramEdited?.Invoke(this, EventArgs.Empty);
@@ -345,6 +477,9 @@ public sealed class LadderCanvas : ScrollableControl
         _miInsert.Enabled = hasProgram;
         _miEditOp.Enabled = isInstr;
         _miComment.Enabled = hasRung || hasProgram;
+        _miCopy.Enabled = hasRung;
+        _miCut.Enabled = hasRung;
+        _miPaste.Enabled = hasProgram && LadderClipboard.HasContents;
         _miDelete.Enabled = hasElem || hasRung;
         _miBst.Enabled = hasProgram;
         _miNxb.Enabled = hasProgram;

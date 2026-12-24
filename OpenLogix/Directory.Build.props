@@ -1,0 +1,14 @@
+<Project>
+
+  <PropertyGroup>
+    <!--
+      This repository uses git's SHA-256 object format (objectformat=sha256) to match the
+      GitHub remote. The .NET 8 SDK's bundled libgit2 only understands SHA-1 and fails with
+      "Unsupported repository extension 'objectformat'" when the SourceLink/source-control
+      manager tries to read the repo. Source-control manager queries only embed the git
+      revision into the build; disabling them lets the solution build inside the SHA-256 repo.
+    -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+
+</Project>

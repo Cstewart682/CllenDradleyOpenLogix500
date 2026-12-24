@@ -4,6 +4,7 @@ using System.Linq;
 using OpenLogix.Core;
 using OpenLogix.Core.Addressing;
 using OpenLogix.Core.Comm;
+using OpenLogix.Core.Editing;
 using OpenLogix.Core.Execution;
 using OpenLogix.Core.Instructions;
 using OpenLogix.Core.Ladder;
@@ -1163,6 +1164,108 @@ Section("RSLogix-500-compatible CPU catalog + wide DF1 addresses");
         Check(session.ReadWords(300, 5, 2).SequenceEqual(new short[] { 99, -99 }),
               "wide-address write round-trips");
     }
+}
+
+// ============================================================================
+Section("Editor productivity layer: snapshot/undo, search, cross-reference, clipboard");
+{
+    // A representative program: two rungs, a branch group, comments, a timer.
+    var prog = new LadderProgram { Name = "LAD2", Comment = "main" };
+    var r0 = new Rung(0, "start motor");
+    r0.Add(Ins("XIC", "B3:0/0"));
+    r0.Add(Ins("OTE", "B3:0/1"));
+    var r1 = new Rung(1, "");
+    r1.Elements.Add(RungElement.Bst());
+    r1.Add(Ins("XIC", "N7:5"));
+    r1.Elements.Add(RungElement.Nxb());
+    r1.Add(Ins("TON", "T4:0", ".1", "100"));
+    r1.Elements.Add(RungElement.Bnd());
+    prog.Rungs.Add(r0);
+    prog.Rungs.Add(r1);
+
+    // -- Snapshot captures structure by value.
+    var snap = LadderSnapshot.Capture(prog);
+    Check(snap.Rungs.Count == 2 && snap.Rungs[0].Comment == "start motor"
+          && snap.Rungs[1].Elements.Count == 5,
+          "snapshot captures rungs, comments and branch tokens",
+          $"rungs={snap.Rungs.Count}");
+    Check(snap.Rungs[1].Elements[3].Mnemonic == "TON"
+          && snap.Rungs[1].Elements[3].Operands.SequenceEqual(new[] { "T4:0", ".1", "100" }),
+          "snapshot captures instruction mnemonic + operands");
+
+    // Mutate the program, then restore — the captured structure must come back exactly.
+    r0.Add(Ins("XIO", "B3:0/2"));
+    r1.Comment = "changed";
+    prog.Rungs.RemoveAt(0);
+    snap.Restore(prog);
+    Check(prog.Rungs.Count == 2
+          && prog.Rungs[0].Comment == "start motor"
+          && prog.Rungs[0].Elements.Count == 2
+          && prog.Rungs[1].Comment == ""
+          && prog.Rungs[1].Elements.Count == 5,
+          "restore rebuilds the captured structure in place");
+    Check(prog.Rungs[0].Elements[0].Instruction!.Def.Mnemonic == "XIC"
+          && prog.Rungs[0].Elements[0].Instruction!.Operand(0) == "B3:0/0",
+          "restored instruction keeps its def and operands");
+
+    // Signature is stable for identical structure and change-sensitive.
+    var sigA = LadderSnapshot.Capture(prog).Signature();
+    var sigB = LadderSnapshot.Capture(prog).Signature();
+    prog.Rungs[0].Add(Ins("OTE", "B3:0/3"));
+    var sigC = LadderSnapshot.Capture(prog).Signature();
+    Check(sigA == sigB && sigA != sigC, "snapshot signature is stable and change-sensitive");
+
+    // -- Undo manager: record → undo → redo round-trips the model.
+    var undo = new LadderUndoManager();
+    undo.Bind(() => LadderSnapshot.Capture(prog), s => s.Restore(prog));
+    var before = LadderSnapshot.Capture(prog);
+    prog.Rungs[0].Add(Ins("OTE", "B3:0/9"));
+    undo.Record(before);
+    Check(undo.CanUndo && !undo.CanRedo, "record enables undo and clears redo");
+    undo.Undo();
+    Check(!prog.Rungs[0].Elements.Any(e => e.Instruction?.Operand(0) == "B3:0/9") && undo.CanRedo,
+          "undo reverts the edit");
+    undo.Redo();
+    Check(prog.Rungs[0].Elements.Any(e => e.Instruction?.Operand(0) == "B3:0/9") && undo.CanUndo,
+          "redo reapplies the edit");
+
+    // -- Search: operand, mnemonic, comment, and absence.
+    var matches = LadderSearch.Find(new[] { prog }, "B3:0/0", SearchScope.All);
+    Check(matches.Count == 1 && matches[0].Field == SearchField.Operand && matches[0].RungIndex == 0,
+          "search finds an operand match", $"count={matches.Count}");
+    matches = LadderSearch.Find(new[] { prog }, "TON", SearchScope.Instructions);
+    Check(matches.Count == 1 && matches[0].Field == SearchField.Mnemonic,
+          "search finds a mnemonic match");
+    matches = LadderSearch.Find(new[] { prog }, "start motor", SearchScope.Comments);
+    Check(matches.Count == 1 && matches[0].Field == SearchField.RungComment,
+          "search finds a rung-comment match");
+    Check(LadderSearch.Find(new[] { prog }, "zzz-not-present", SearchScope.All).Count == 0,
+          "search returns nothing for absent text");
+
+    // -- Replace rewrites operand text.
+    int replaced = LadderSearch.ReplaceOperands(new[] { prog }, "B3:0/9", "B3:0/8");
+    Check(replaced == 1 && prog.Rungs[0].Elements.Any(e => e.Instruction?.Operand(0) == "B3:0/8"),
+          "replace rewrites the operand");
+
+    // -- Cross-reference extracts addresses and their locations.
+    var xref = CrossReference.Build(new[] { prog });
+    var n7 = xref.FirstOrDefault(e => e.Address == "N7:5");
+    Check(n7 is not null && n7.Count == 1 && n7.Usages[0].RungIndex == 1,
+          "cross-reference maps N7:5 to its use", $"found={n7?.Count}");
+    Check(xref.FirstOrDefault(e => e.Address == "T4:0") is not null,
+          "cross-reference extracts T4:0 from a timer operand");
+
+    // -- Clipboard: copy is a deep clone; paste inserts an independent copy.
+    LadderClipboard.Copy(prog.Rungs, 0, 1);
+    Check(LadderClipboard.HasContents && LadderClipboard.Count == 1, "clipboard holds the copied rung");
+    int rungsBefore = prog.Rungs.Count;
+    int pasted = LadderClipboard.Paste(prog, prog.Rungs.Count);
+    Check(pasted == 1 && prog.Rungs.Count == rungsBefore + 1, "paste appends the rung");
+    prog.Rungs[^1].Add(Ins("OTE", "B3:0/15"));   // mutate the paste, not the source
+    Check(!prog.Rungs[0].Elements.Any(e => e.Instruction?.Operand(0) == "B3:0/15"),
+          "pasted rung is an independent clone");
+    LadderClipboard.Clear();
+    Check(!LadderClipboard.HasContents, "clipboard clears");
 }
 
 // ============================================================================

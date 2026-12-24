@@ -1,5 +1,6 @@
 using OpenLogix.Core;
 using OpenLogix.Core.Comm;
+using OpenLogix.Core.Editing;
 using OpenLogix.Core.Execution;
 using OpenLogix.Core.Ladder;
 using OpenLogix.Core.Persistence;
@@ -39,11 +40,20 @@ public sealed class MainForm : Form
     private Df1Session? _commSession;
 
     private ToolStripMenuItem _miMonitor = null!;
+    private ToolStripMenuItem _miUndo = null!, _miRedo = null!, _miCopy = null!, _miCut = null!,
+        _miPaste = null!, _miFind = null!;
+    private ToolStripButton _tbUndo = null!, _tbRedo = null!;
+
+    /// <summary>Ladder undo/redo history, scoped to the program file currently being edited.</summary>
+    private readonly LadderUndoManager _undo = new();
 
     public MainForm(Project project, bool goOnline = false)
     {
         _project = project;
         BuildUi();
+        _undo.Bind(() => _canvas.CaptureLadderSnapshot(), snap => _canvas.RestoreLadderSnapshot(snap));
+        _undo.Changed += UpdateEditCommands;
+        _canvas.Undo = _undo;
         SetProject(project);
         if (goOnline) GoOnline();
     }
@@ -72,6 +82,21 @@ public sealed class MainForm : Form
         fileMenu.DropDownItems.Add(Mi("E&xit", Keys.None, (_, _) => Close()));
 
         var editMenu = new ToolStripMenuItem("&Edit");
+        _miUndo = Mi("&Undo", Keys.Control | Keys.Z, (_, _) => UndoEdit());
+        _miRedo = Mi("&Redo", Keys.Control | Keys.Y, (_, _) => RedoEdit());
+        editMenu.DropDownItems.Add(_miUndo);
+        editMenu.DropDownItems.Add(_miRedo);
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
+        _miCut = Mi("Cu&t Rung", Keys.None, (_, _) => CutRung());
+        _miCopy = Mi("&Copy Rung", Keys.None, (_, _) => CopyRung());
+        _miPaste = Mi("&Paste Rung(s)", Keys.None, (_, _) => PasteRung());
+        editMenu.DropDownItems.Add(_miCut);
+        editMenu.DropDownItems.Add(_miCopy);
+        editMenu.DropDownItems.Add(_miPaste);
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
+        _miFind = Mi("&Find / Replace…", Keys.Control | Keys.F, (_, _) => FindReplace());
+        editMenu.DropDownItems.Add(_miFind);
+        editMenu.DropDownItems.Add(new ToolStripSeparator());
         editMenu.DropDownItems.Add(Mi("&Insert Instruction…", Keys.None, (_, _) => _canvas.InsertInstructionAtSelection()));
         editMenu.DropDownItems.Add(Mi("&Edit Operand…", Keys.None, (_, _) => _canvas.EditSelectedOperand()));
         editMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -94,6 +119,9 @@ public sealed class MainForm : Form
         _miMonitor.CheckOnClick = true;
         _miMonitor.Checked = true;
         viewMenu.DropDownItems.Add(_miMonitor);
+        viewMenu.DropDownItems.Add(new ToolStripSeparator());
+        viewMenu.DropDownItems.Add(Mi("&Cross-Reference…", Keys.None, (_, _) => ShowCrossReference()));
+        viewMenu.DropDownItems.Add(Mi("&Go To…", Keys.None, (_, _) => ShowGoTo()));
 
         var onlineMenu = new ToolStripMenuItem("&Online");
         onlineMenu.DropDownItems.Add(Mi("&Go Online", Keys.F2, (_, _) => GoOnline()));
@@ -115,8 +143,14 @@ public sealed class MainForm : Form
         tool.Items.Add(Tb("Open", (_, _) => OpenProject()));
         tool.Items.Add(Tb("Save", (_, _) => SaveProject()));
         tool.Items.Add(new ToolStripSeparator());
+        _tbUndo = Tb("Undo", (_, _) => UndoEdit());
+        _tbRedo = Tb("Redo", (_, _) => RedoEdit());
+        tool.Items.Add(_tbUndo);
+        tool.Items.Add(_tbRedo);
+        tool.Items.Add(new ToolStripSeparator());
         tool.Items.Add(Tb("Insert…", (_, _) => _canvas.InsertInstructionAtSelection()));
         tool.Items.Add(Tb("Delete", (_, _) => _canvas.DeleteSelected()));
+        tool.Items.Add(Tb("Find…", (_, _) => FindReplace()));
         tool.Items.Add(new ToolStripSeparator());
         tool.Items.Add(Tb("Go Online", (_, _) => GoOnline()));
         tool.Items.Add(Tb("Stop", (_, _) => StopOnline()));
@@ -199,9 +233,11 @@ public sealed class MainForm : Form
         PopulatePrograms();
         _canvas.SetProject(project);
         _dataMonitor.SetProject(project);
+        _undo.Reset();
         _dirty = false;
         UpdateTitle();
         UpdateStatusStrip();
+        UpdateEditCommands();
     }
 
     /// <summary>Selects a data file in the monitor (used by the --shot dev mode; no-op if absent).</summary>
@@ -221,6 +257,8 @@ public sealed class MainForm : Form
     {
         if (_loadingPrograms || _programBox.SelectedIndex < 0) return;
         _canvas.ShowProgram(_project.Programs[_programBox.SelectedIndex]);
+        _undo.Reset();   // undo history is scoped to a single program file
+        UpdateEditCommands();
     }
 
     private void MarkDirty()
@@ -469,6 +507,133 @@ public sealed class MainForm : Form
             MessageBox.Show(this, $"Could not save the project:\n{ex.Message}",
                 "OpenLogix", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    // ---- editor commands: undo/redo, clipboard, find, cross-reference, go to --------------------
+
+    private void UndoEdit()
+    {
+        if (_undo.CanUndo) _undo.Undo();
+        UpdateEditCommands();
+    }
+
+    private void RedoEdit()
+    {
+        if (_undo.CanRedo) _undo.Redo();
+        UpdateEditCommands();
+    }
+
+    private void CopyRung()
+    {
+        if (_canvas.CopySelectedRung())
+        {
+            _lblWarn.Text = "Rung copied to the clipboard.";
+            _lblWarn.ForeColor = SystemColors.GrayText;
+        }
+        UpdateEditCommands();
+    }
+
+    private void CutRung()
+    {
+        if (_canvas.CutSelectedRung())
+        {
+            _lblWarn.Text = "Rung cut to the clipboard.";
+            _lblWarn.ForeColor = SystemColors.GrayText;
+        }
+        UpdateEditCommands();
+    }
+
+    private void PasteRung()
+    {
+        int n = _canvas.PasteRungs();
+        _lblWarn.Text = n > 0 ? $"Pasted {n} rung(s) from the clipboard." : "The clipboard is empty.";
+        _lblWarn.ForeColor = n > 0 ? SystemColors.GrayText : Color.DarkOrange;
+        UpdateEditCommands();
+    }
+
+    /// <summary>Jump the editor to a program/rung/element found by Find or Cross-Reference.</summary>
+    private void NavigateToMatch(string programName, int rungIndex, int elemIndex)
+    {
+        var program = _project.FindProgram(programName);
+        if (program is null) return;
+        int idx = _project.Programs.IndexOf(program);
+        if (idx >= 0 && _programBox.SelectedIndex != idx)
+            _programBox.SelectedIndex = idx;   // fires OnProgramChanged → ShowProgram
+        if (rungIndex >= 0)
+            _canvas.NavigateTo(rungIndex, elemIndex);
+    }
+
+    private void FindReplace()
+    {
+        using var dlg = new FindReplaceForm(_project.Programs, _canvas.GetSelectedOperandText());
+        if (dlg.ShowDialog(this) == DialogResult.OK && dlg.ChosenMatch is { } m)
+            NavigateToMatch(m.ProgramName, m.RungIndex, m.ElementIndex);
+        UpdateEditCommands();
+    }
+
+    private void ShowCrossReference()
+    {
+        using var dlg = new CrossReferenceForm(_project.Programs, _canvas);
+        if (dlg.ShowDialog(this) == DialogResult.OK && dlg.ChosenUsage is { } u)
+            NavigateToMatch(u.ProgramName, u.RungIndex, u.ElementIndex);
+    }
+
+    private void ShowGoTo()
+    {
+        using var dlg = new GoToForm();
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        if (dlg.TryGetRungNumber(out int number))
+        {
+            int index = FindRungIndexByNumber(number);
+            if (index >= 0) _canvas.NavigateTo(index, -1);
+            else
+            {
+                _lblWarn.Text = $"No rung numbered {number} in {_canvas.CurrentProgram?.Name}.";
+                _lblWarn.ForeColor = Color.DarkOrange;
+            }
+        }
+        else
+        {
+            string file = dlg.GetDataFileName();
+            if (file.Length > 0) _dataMonitor.SelectFile(file);
+        }
+        UpdateEditCommands();
+    }
+
+    private int FindRungIndexByNumber(int number)
+    {
+        var prog = _canvas.CurrentProgram;
+        if (prog is null) return -1;
+        for (int i = 0; i < prog.Rungs.Count; i++)
+            if (prog.Rungs[i].Number == number) return i;
+        return number >= 0 && number < prog.Rungs.Count ? number : -1;
+    }
+
+    /// <summary>Refresh the enabled state of the editor commands (undo/redo, clipboard, find).</summary>
+    private void UpdateEditCommands()
+    {
+        if (_miUndo is null || _canvas is null) return;
+        _miUndo.Enabled = _undo.CanUndo;
+        _miRedo.Enabled = _undo.CanRedo;
+        _tbUndo.Enabled = _undo.CanUndo;
+        _tbRedo.Enabled = _undo.CanRedo;
+        _miCopy.Enabled = _canvas.HasRungSelection;
+        _miCut.Enabled = _canvas.HasRungSelection;
+        _miPaste.Enabled = LadderClipboard.HasContents;
+        _miFind.Enabled = _project is not null;
+    }
+
+    // Keep the ladder-editor shortcuts from stealing keys while the user types in a text box on the
+    // main form (data-table cell editing); the focused control handles them instead.
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (ActiveControl is TextBoxBase &&
+            (keyData == (Keys.Control | Keys.Z) || keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.F)))
+        {
+            return false;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 
     // ---- online commands ------------------------------------------------------------------------------
