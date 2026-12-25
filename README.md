@@ -35,6 +35,8 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 - **Radix display** (Dec / Hex / Bin) in the data monitor — display and editing follow the selected
   radix, with range-checked input.
 - **Logic Trace** (View → Logic Trace…): record and watch rung continuity scan by scan.
+- **Print preview** (Ctrl+P) of the current program with a project/processor/page-title header,
+  and editable **program page titles** (Edit → Program Title…).
 - **Indexed** (`#N7:2`, offset from S:24) and **indirect** (`B3:[N7:1]/[N7:12]`) addressing,
   evaluated by the scan engine exactly as the help pages describe.
 
@@ -62,7 +64,7 @@ You need the **.NET 8 SDK**.
 ```powershell
 dotnet build OpenLogix.sln                 # builds clean
 dotnet run --project OpenLogix/src/OpenLogix.App     # launch the editor
-dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 273 self-tests (no hardware needed)
+dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 277 self-tests (no hardware needed)
 ```
 
 Then **File → Open…** and pick a `.RSS` or `.olx` file.
@@ -108,7 +110,7 @@ living `STATE.md` log in the repository for the full provenance trail.
 |---|---|
 | `OpenLogix/src/OpenLogix.Core` | Data model, scan engine, ladder model, RSS import/export, comm drivers, CPU catalog, editing services |
 | `OpenLogix/src/OpenLogix.App` | The WinForms editor (ladder canvas, data monitor, organizer, dialogs) |
-| `OpenLogix/src/OpenLogix.Smoke` | 273 self-tests, no hardware required |
+| `OpenLogix/src/OpenLogix.Smoke` | 277 self-tests, no hardware required |
 | `OpenLogix/src/OpenLogix.RssProbe` | CLI diagnostics for import/export/scan |
 | `STATE.md` | Living state log: decoded facts, dead ends, next steps |
 

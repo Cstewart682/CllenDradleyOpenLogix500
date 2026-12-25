@@ -1,3 +1,4 @@
+using System.Drawing.Printing;
 using OpenLogix.Core;
 using OpenLogix.Core.Comm;
 using OpenLogix.Core.Editing;
@@ -84,6 +85,8 @@ public sealed class MainForm : Form
         fileMenu.DropDownItems.Add(Mi("&Backup Project…", Keys.None, (_, _) => BackupProject()));
         fileMenu.DropDownItems.Add(Mi("E&xport .RSS Backup…", Keys.None, (_, _) => ExportRss()));
         fileMenu.DropDownItems.Add(new ToolStripSeparator());
+        fileMenu.DropDownItems.Add(Mi("Print &Preview…", Keys.Control | Keys.P, (_, _) => ShowPrintPreview()));
+        fileMenu.DropDownItems.Add(new ToolStripSeparator());
         fileMenu.DropDownItems.Add(Mi("E&xit", Keys.None, (_, _) => Close()));
 
         var editMenu = new ToolStripMenuItem("&Edit");
@@ -122,6 +125,7 @@ public sealed class MainForm : Form
         editMenu.DropDownItems.Add(Mi("Move Rung Down", Keys.None, (_, _) => _canvas.MoveRung(1)));
         editMenu.DropDownItems.Add(new ToolStripSeparator());
         editMenu.DropDownItems.Add(Mi("Rung Comment…", Keys.None, (_, _) => _canvas.EditRungComment()));
+        editMenu.DropDownItems.Add(Mi("Program &Title…", Keys.None, (_, _) => SetProgramTitle()));
 
         var viewMenu = new ToolStripMenuItem("&View");
         _miMonitor = Mi("&Data Monitor", Keys.None, (_, _) => _split.Panel2Collapsed = !_miMonitor.Checked);
@@ -698,6 +702,55 @@ public sealed class MainForm : Form
     {
         using var dlg = new LogicTraceForm(() => _scanner);
         dlg.ShowDialog(this);
+    }
+
+    private void SetProgramTitle()
+    {
+        var program = _canvas.CurrentProgram;
+        if (program is null) return;
+        using var dlg = new ProgramTitleForm(program.Title);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        program.Title = dlg.Title;
+        _dirty = true;
+        _lblWarn.Text = string.IsNullOrEmpty(dlg.Title)
+            ? "Program title cleared."
+            : $"Program title set to \"{dlg.Title}\".";
+        _lblWarn.ForeColor = SystemColors.GrayText;
+    }
+
+    private void ShowPrintPreview()
+    {
+        var program = _canvas.CurrentProgram;
+        if (program is null) return;
+
+        var font = new Font("Consolas", 9F);
+        var doc = new PrintDocument { DocumentName = $"OpenLogix — {program.Name}" };
+        doc.PrintPage += (_, e) =>
+        {
+            var lines = new List<string>();
+            lines.AddRange(ProgramText.FormatHeader(_project.Name, _project.Processor.Name, program, DateTime.Now));
+            lines.Add("");
+            lines.AddRange(ProgramText.FormatProgram(program).Replace("\r\n", "\n").Split('\n'));
+
+            if (e.Graphics is not { } g) { e.HasMorePages = false; return; }
+            float lineHeight = font.GetHeight();   // default-DPI metric; avoids nullable e.Graphics
+            float y = e.MarginBounds.Top;
+            int i = 0;
+            for (; i < lines.Count; i++)
+            {
+                if (y + lineHeight > e.MarginBounds.Bottom) break;
+                g.DrawString(lines[i], font, Brushes.Black, e.MarginBounds.Left, y);
+                y += lineHeight;
+            }
+            e.HasMorePages = i < lines.Count;
+        };
+
+        using var preview = new PrintPreviewDialog
+        {
+            Document = doc,
+            WindowState = FormWindowState.Maximized,
+        };
+        preview.ShowDialog(this);
     }
 
     private void ShowGoTo()

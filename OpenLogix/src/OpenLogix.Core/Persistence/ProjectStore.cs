@@ -171,6 +171,7 @@ public static class ProjectStore
             root.Add(new XElement("Program",
                 new XAttribute("name", prog.Name),
                 new XAttribute("comment", prog.Comment),
+                new XAttribute("title", prog.Title),
                 rungs));
         }
         return root;
@@ -276,7 +277,12 @@ public static class ProjectStore
             if (!seen.Add(name))
                 throw new InvalidDataException($"Duplicate program name '{name}' in .olx file.");
 
-            var prog = new LadderProgram { Name = name, Comment = progEl.Attribute("comment")?.Value ?? "" };
+            var prog = new LadderProgram
+            {
+                Name = name,
+                Comment = progEl.Attribute("comment")?.Value ?? "",
+                Title = progEl.Attribute("title")?.Value ?? "",
+            };
             foreach (var rungEl in progEl.Element("Rungs")?.Elements("Rung") ?? Enumerable.Empty<XElement>())
             {
                 var rung = new Rung(ReadAttrInt(rungEl, "number", name), rungEl.Attribute("comment")?.Value ?? "");

@@ -2186,3 +2186,14 @@ free-text descriptions, the RSLogix data-table "Description" idea.
 - Smoke 273/273 (+4: false rung, true rung, disable stops, clear). Build 0W/0E after renaming the
   form's `Refresh` to `RefreshTrace` (CS0114 hides Control.Refresh).
 - Tier 2 remaining: page titles, print, quick keys, drag-and-drop toolbar (#10, user hold).
+
+## STATE-026 — Print preview + program page titles (Tier 2)
+
+- Core: `LadderProgram.Title` (page title; persisted in .olx as a `title` attribute, tolerant
+  load for old files) + `ProgramText` helper (rung blocks with BST/NXB/BND tokens, comments,
+  operands; header lines with project/processor/title/timestamp).
+- App: File -> Print Preview... (Ctrl+P) renders the current program via `PrintDocument` +
+  `PrintPreviewDialog` (monospace, paginated); Edit -> Program Title... edits the title.
+- Smoke 277/277 (+4: text dump incl. branch tokens, header with/without title, title round-trip).
+  Two build warnings fixed (nullable `e.Graphics` guard; role tokens print as editor BST/NXB/BND).
+- Tier 2 remaining: quick keys, drag-and-drop toolbar (#10, user hold).

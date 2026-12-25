@@ -1564,6 +1564,34 @@ Section("Logic trace (scan-time rung history)");
 }
 
 // ============================================================================
+Section("Program text + page title");
+{
+    var p = NewProject();
+    p.MainProgram.Title = "Conveyor logic";
+    p.MainProgram.Rungs.Add(MkRung(1, Ins("XIC", "N7:0"), "BST",
+        Ins("XIC", "B3:0/1"), "NXB", Ins("XIC", "B3:0/2"), "BND", Ins("OTE", "B3:0/0")));
+
+    var text = ProgramText.FormatProgram(p.MainProgram);
+    Check(text.Contains("Rung 1:") && text.Contains("XIC N7:0") && text.Contains("BST")
+          && text.Contains("NXB") && text.Contains("BND") && text.Contains("OTE B3:0/0"),
+          "program text lists rungs, branches and operands");
+
+    var header = ProgramText.FormatHeader("P", "MicroLogix 1200", p.MainProgram, new DateTime(2026, 1, 2, 3, 4, 0));
+    Check(header[2].Contains("Conveyor logic"), "header includes the page title");
+
+    p.MainProgram.Title = "";
+    header = ProgramText.FormatHeader("P", "X", p.MainProgram, DateTime.Now);
+    Check(!header[2].Contains("—"), "header without a title shows the file only");
+
+    var path = Path.Combine(Path.GetTempPath(), $"olx-title-{Guid.NewGuid():N}.olx");
+    p.MainProgram.Title = "Persisted title";
+    ProjectStore.Save(p, path);
+    var q = ProjectStore.Load(path);
+    Check(q.MainProgram.Title == "Persisted title", "program title survives save/load");
+    File.Delete(path);
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

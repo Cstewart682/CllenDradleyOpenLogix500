@@ -95,6 +95,12 @@ public sealed class LadderProgram
 {
     public required string Name { get; set; }
     public string Comment { get; set; } = "";
+
+    /// <summary>
+    /// Page title (the RSLogix 500 program "title"): shown in print headers and the organizer.
+    /// Not persisted by old builds; missing attribute loads as empty.
+    /// </summary>
+    public string Title { get; set; } = "";
     public List<Rung> Rungs { get; } = new();
 
     public bool IsMain => Name.Equals("LAD2", StringComparison.OrdinalIgnoreCase) ||
