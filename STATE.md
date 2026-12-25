@@ -2164,3 +2164,14 @@ free-text descriptions, the RSLogix data-table "Description" idea.
   symbols DB (023).
 - Tier 2 next: radix display, page titles, logic trace, print, quick keys, and the user-noted
   drag-and-drop instruction toolbar (#10).
+
+## STATE-024 — Living STATE.md + radix display (Tier 2 start)
+
+- Consolidated STATE-001..023 into this living document (commit 4635cb9); per-state files removed.
+  New entries append here — do not recreate individual STATE-NNN.md files.
+- Core `Radix` helper: dec/hex/bin formatting (hex zero-padded, bin 16-bit) and parsing under the
+  monitor's -32768..65535 range rule; one test-caught bug fixed (binary digits parsed as decimal).
+- Data monitor: Radix combo (Dec/Hex/Bin) drives both display and edit parsing, with radix-specific
+  rejection messages.
+- Smoke 269/269 (+11). Build 0W/0E; app launches clean (`--demo` screenshot).
+- Tier 2 next: page titles, logic trace, print, quick keys, drag-and-drop toolbar (#10, user hold).

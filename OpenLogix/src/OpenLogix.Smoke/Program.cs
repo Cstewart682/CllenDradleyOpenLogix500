@@ -1523,6 +1523,22 @@ Section("Symbol / description database");
 }
 
 // ============================================================================
+Section("Radix format/parse (data-table display)");
+{
+    Check(Radix.Format(255, WordRadix.Dec) == "255", "dec format");
+    Check(Radix.Format(255, WordRadix.Hex) == "00FF", "hex format zero-padded");
+    Check(Radix.Format(-1, WordRadix.Hex) == "FFFF", "hex shows the 16-bit pattern");
+    Check(Radix.Format(5, WordRadix.Bin) == "0000000000000101", "bin format is 16 bits");
+    Check(Radix.TryParse("FF", WordRadix.Hex, out var h) && h == 255, "hex parse");
+    Check(Radix.TryParse("1010", WordRadix.Bin, out var b) && b == 10, "bin parse");
+    Check(Radix.TryParse("-32768", WordRadix.Dec, out var n) && n == -32768, "dec signed parse");
+    Check(!Radix.TryParse("GG", WordRadix.Hex, out _), "bad hex rejected");
+    Check(!Radix.TryParse("102", WordRadix.Bin, out _), "non-binary digit rejected");
+    Check(!Radix.TryParse("70000", WordRadix.Hex, out _), "hex out of range rejected");
+    Check(Radix.TryParse("65535", WordRadix.Dec, out var mx) && mx == 65535, "dec max accepted");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

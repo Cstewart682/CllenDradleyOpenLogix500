@@ -42,6 +42,10 @@ public sealed class DataMonitorControl : UserControl
 
     private readonly Panel _topBar = new() { Dock = DockStyle.Top, Height = 32 };
 
+    private readonly ComboBox _radixBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+
+    private WordRadix SelectedRadix => (WordRadix)_radixBox.SelectedIndex;
+
     private Project? _project;
     private DataFile? _currentFile;
     private bool _suppress;
@@ -108,6 +112,16 @@ public sealed class DataMonitorControl : UserControl
         var lbl = new Label { Text = "File:", Left = 8, Top = 8, AutoSize = true };
         _topBar.Controls.Add(lbl);
         _topBar.Controls.Add(_fileBox);
+
+        var lblRadix = new Label { Text = "Radix:", Left = 218, Top = 8, AutoSize = true };
+        _topBar.Controls.Add(lblRadix);
+        _radixBox.Left = 262;
+        _radixBox.Top = 5;
+        _radixBox.Width = 70;
+        foreach (var r in new[] { "Dec", "Hex", "Bin" }) _radixBox.Items.Add(r);
+        _radixBox.SelectedIndex = 0;
+        _radixBox.SelectedIndexChanged += (_, _) => BuildRows();   // re-render values in the new radix
+        _topBar.Controls.Add(_radixBox);
 
         // Fill control first so edge-docked controls lay out around it.
         Controls.Add(_grid);
@@ -177,7 +191,7 @@ public sealed class DataMonitorControl : UserControl
             if (_grid.Rows[r].Tag is not (DataFile file, int elem)) continue;
             for (int w = 0; w < 3; w++)
                 _grid.Rows[r].Cells[ColW0 + w].Value =
-                    w < file.WordsPerElement ? file.GetWord(elem, w).ToString() : "";
+                    w < file.WordsPerElement ? Radix.Format(file.GetWord(elem, w), SelectedRadix) : "";
             _grid.Rows[r].Cells[ColStatus].Value = StatusText(file, elem);
             _grid.Rows[r].Cells[ColDesc].Value = _project?.Symbols.Describe($"{file.Name}:{elem}") ?? "";
             if (_grid.Columns[ColFloat].Visible)
@@ -222,10 +236,15 @@ public sealed class DataMonitorControl : UserControl
         string text = cell.Value?.ToString()?.Trim() ?? "";
         int previous = file.GetWord(elem, offset);
 
-        if (!TryParseWord(text, out int value) || value < -32768 || value > 65535)
+        if (!Radix.TryParse(text, SelectedRadix, out int value))
         {
             cell.Value = previous.ToString();
-            EditFailed?.Invoke(this, $"Invalid value “{text}” — enter an integer from -32768 to 65535.");
+            EditFailed?.Invoke(this, SelectedRadix switch
+            {
+                WordRadix.Hex => $"Invalid value “{text}” — enter up to four hex digits (0000..FFFF).",
+                WordRadix.Bin => $"Invalid value “{text}” — enter up to sixteen 0/1 digits.",
+                _ => $"Invalid value “{text}” — enter an integer from -32768 to 65535.",
+            });
             return;
         }
 
@@ -236,9 +255,6 @@ public sealed class DataMonitorControl : UserControl
         }
         _grid.Invalidate();
     }
-
-    private static bool TryParseWord(string s, out int value) =>
-        int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
 
     /// <summary>Natural-order comparison so N7 sorts before N104.</summary>
     private sealed class FileNameComparer : IComparer<string>

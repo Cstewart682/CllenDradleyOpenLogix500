@@ -32,6 +32,8 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
   out-of-range elements, bad labels, missing subroutines).
 - **Symbol / description database** (View → Symbol Table…): name addresses like `N7:2` or `B3:0/4`
   and the data monitor shows the description beside every element.
+- **Radix display** (Dec / Hex / Bin) in the data monitor — display and editing follow the selected
+  radix, with range-checked input.
 - **Indexed** (`#N7:2`, offset from S:24) and **indirect** (`B3:[N7:1]/[N7:12]`) addressing,
   evaluated by the scan engine exactly as the help pages describe.
 
@@ -59,7 +61,7 @@ You need the **.NET 8 SDK**.
 ```powershell
 dotnet build OpenLogix.sln                 # builds clean
 dotnet run --project OpenLogix/src/OpenLogix.App     # launch the editor
-dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 258 self-tests (no hardware needed)
+dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 269 self-tests (no hardware needed)
 ```
 
 Then **File → Open…** and pick a `.RSS` or `.olx` file.
@@ -78,7 +80,7 @@ rungs re-serialise through the same record vocabulary. Instruction semantics fol
 help pages. Communication drivers follow the published **DF1 (1770-RM516)** and **EtherNet/IP / CIP
 (ODVA)** specifications, cross-checked byte-for-byte against the open-source `libplctag`
 implementation. Where a fact couldn't be sourced, the code says so instead of guessing — see the
-`STATE-NNN.md` logs in the repository for the full provenance trail.
+living `STATE.md` log in the repository for the full provenance trail.
 
 ---
 
@@ -105,9 +107,9 @@ implementation. Where a fact couldn't be sourced, the code says so instead of gu
 |---|---|
 | `OpenLogix/src/OpenLogix.Core` | Data model, scan engine, ladder model, RSS import/export, comm drivers, CPU catalog, editing services |
 | `OpenLogix/src/OpenLogix.App` | The WinForms editor (ladder canvas, data monitor, organizer, dialogs) |
-| `OpenLogix/src/OpenLogix.Smoke` | 258 self-tests, no hardware required |
+| `OpenLogix/src/OpenLogix.Smoke` | 269 self-tests, no hardware required |
 | `OpenLogix/src/OpenLogix.RssProbe` | CLI diagnostics for import/export/scan |
-| `STATE-NNN.md` | Numbered session logs: decoded facts, dead ends, next steps |
+| `STATE.md` | Living state log: decoded facts, dead ends, next steps |
 
 *OpenLogix is an independent project and is not affiliated with or endorsed by Rockwell Automation.
 "MicroLogix", "SLC 500" and "RSLogix" are trademarks of their respective owners.*
