@@ -1539,6 +1539,31 @@ Section("Radix format/parse (data-table display)");
 }
 
 // ============================================================================
+Section("Logic trace (scan-time rung history)");
+{
+    var p = NewProject();
+    var sc = NewScanner(p);
+    p.MainProgram.Rungs.Add(MkRung(1, Ins("XIC", "N7:0")));
+
+    sc.TraceEnabled = true;
+    sc.ScanOnce();
+    Check(sc.TraceLog.Count == 1 && sc.TraceLog[0].Program == "LAD2"
+          && sc.TraceLog[0].Rung == 1 && !sc.TraceLog[0].True,
+          "trace records a false rung");
+
+    SetWord(p, "N7:0", 1);
+    sc.ScanOnce();
+    Check(sc.TraceLog.Count == 2 && sc.TraceLog[^1].True, "trace records a true rung");
+
+    sc.TraceEnabled = false;
+    sc.ScanOnce();
+    Check(sc.TraceLog.Count == 2, "trace stops when disabled");
+
+    sc.ClearTrace();
+    Check(sc.TraceLog.Count == 0, "ClearTrace empties the log");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

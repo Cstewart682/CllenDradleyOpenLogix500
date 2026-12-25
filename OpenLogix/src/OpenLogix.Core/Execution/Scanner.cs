@@ -40,6 +40,20 @@ public sealed class Scanner
     /// <summary>Non-fatal problems seen during the last scan (bad operands, unknown labels, ...).</summary>
     public List<string> ScanWarnings { get; } = new();
 
+    /// <summary>One logic-trace entry: a rung's continuity result during one scan.</summary>
+    public sealed record TraceEntry(int Scan, string Program, int Rung, bool True);
+
+    private const int TraceLogCapacity = 20000;
+    private readonly List<TraceEntry> _traceLog = new();
+
+    /// <summary>When true, every evaluated rung is appended to <see cref="TraceLog"/> (RSLogix "Logic Trace").</summary>
+    public bool TraceEnabled { get; set; }
+
+    /// <summary>Recorded rung evaluations, oldest first, capped at <see cref="TraceLogCapacity"/>.</summary>
+    public IReadOnlyList<TraceEntry> TraceLog => _traceLog;
+
+    public void ClearTrace() => _traceLog.Clear();
+
     /// <summary>
     /// Continuity result per ladder element from the most recent scan, for online monitoring.
     /// Condition instructions record their evaluated result; outputs and other instructions
@@ -236,6 +250,13 @@ public sealed class Scanner
 
             var rung = program.Rungs[i];
             rung.RungTrue = EvaluateRung(rung, labels, ref jumpTarget);
+
+            if (TraceEnabled)
+            {
+                _traceLog.Add(new TraceEntry(ScanCount, program.Name, rung.Number, rung.RungTrue));
+                if (_traceLog.Count >= TraceLogCapacity)
+                    _traceLog.RemoveRange(0, TraceLogCapacity / 2);   // amortised trim, oldest half
+            }
 
             if (State == ScanState.Faulted) return;
 

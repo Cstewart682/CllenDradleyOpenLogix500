@@ -2175,3 +2175,14 @@ free-text descriptions, the RSLogix data-table "Description" idea.
   rejection messages.
 - Smoke 269/269 (+11). Build 0W/0E; app launches clean (`--demo` screenshot).
 - Tier 2 next: page titles, logic trace, print, quick keys, drag-and-drop toolbar (#10, user hold).
+
+## STATE-025 — Logic trace (Tier 2)
+
+- Core `Scanner`: `TraceEnabled` toggle + capped (20k) `TraceLog` of `TraceEntry(Scan, Program, Rung, True)`
+  recorded right after each rung evaluates; amortised trim (drop oldest half at capacity). `ClearTrace` added.
+- App: `LogicTraceForm` (View -> Logic Trace...): enable checkbox bound to the scanner, live list
+  (last 500 entries, auto-scroll), Clear button; follows the current scanner via a provider func
+  because GoOnline recreates the Scanner.
+- Smoke 273/273 (+4: false rung, true rung, disable stops, clear). Build 0W/0E after renaming the
+  form's `Refresh` to `RefreshTrace` (CS0114 hides Control.Refresh).
+- Tier 2 remaining: page titles, print, quick keys, drag-and-drop toolbar (#10, user hold).
