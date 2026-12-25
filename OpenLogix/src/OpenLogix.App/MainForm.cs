@@ -5,6 +5,7 @@ using OpenLogix.Core.Execution;
 using OpenLogix.Core.Ladder;
 using OpenLogix.Core.Persistence;
 using OpenLogix.Core.Rss;
+using OpenLogix.Core.Verification;
 
 namespace OpenLogix.App;
 
@@ -130,6 +131,7 @@ public sealed class MainForm : Form
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
         viewMenu.DropDownItems.Add(Mi("&Cross-Reference…", Keys.None, (_, _) => ShowCrossReference()));
         viewMenu.DropDownItems.Add(Mi("&Go To…", Keys.None, (_, _) => ShowGoTo()));
+        viewMenu.DropDownItems.Add(Mi("&Verify Project…", Keys.None, (_, _) => ShowVerifyResults()));
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
         viewMenu.DropDownItems.Add(Mi("Project &Organizer…", Keys.None, (_, _) => ShowOrganizer()));
         viewMenu.DropDownItems.Add(Mi("Project &Statistics…", Keys.None, (_, _) => ShowProjectStats()));
@@ -666,6 +668,20 @@ public sealed class MainForm : Form
         using var dlg = new CrossReferenceForm(_project.Programs, _canvas);
         if (dlg.ShowDialog(this) == DialogResult.OK && dlg.ChosenUsage is { } u)
             NavigateToMatch(u.ProgramName, u.RungIndex, u.ElementIndex);
+    }
+
+    private void ShowVerifyResults()
+    {
+        var issues = ProgramVerifier.Verify(_project);
+        using var dlg = new VerifyForm(issues);
+        dlg.ShowDialog(this);
+        if (dlg.ChosenIssue is { } i)
+            NavigateToMatch(i.Program, FindRungIndexByNumber(i.RungNumber), -1);
+        _lblWarn.Text = issues.Count == 0
+            ? "Verification passed: no issues found."
+            : $"Verification found {issues.Count} issue(s).";
+        _lblWarn.ForeColor = issues.Exists(x => x.Severity == VerifySeverity.Error)
+            ? Color.Firebrick : Color.DarkOrange;
     }
 
     private void ShowGoTo()

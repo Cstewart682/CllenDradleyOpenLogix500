@@ -9,6 +9,7 @@ using OpenLogix.Core.Execution;
 using OpenLogix.Core.Instructions;
 using OpenLogix.Core.Ladder;
 using OpenLogix.Core.Persistence;
+using OpenLogix.Core.Verification;
 
 // ============================================================================
 // OpenLogix scanner smoke tests — verifies the scan engine against documented
@@ -1440,6 +1441,57 @@ Section("SLC 500 catalog + program-file caps");
     bool capped = false;
     try { ml1000.AddProgram("SUB99"); } catch (InvalidOperationException) { capped = true; }
     Check(ml1000.Programs.Count == 16 && capped, "program-file cap enforced (help 199327)");
+}
+
+// ============================================================================
+Section("Program verification (offline checks)");
+{
+    Check(ProgramVerifier.Verify(NewProject()).Count == 0, "clean project verifies");
+
+    var p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("XIC", "Z9:0")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Severity == VerifySeverity.Error && i.Message.Contains("unknown data file")),
+          "unknown data file is an error");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("XIC", "N7:500")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Message.Contains("out of range")), "out-of-range element is an error");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("JMP", "7")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Message.Contains("undefined label")), "JMP to undefined label is an error");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("JMP", "3")));
+    p.Programs[0].Rungs.Add(MkRung(2, Ins("LBL", "3")));
+    Check(ProgramVerifier.Verify(p).Count == 0, "paired JMP/LBL verifies clean");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("LBL", "4")));
+    p.Programs[0].Rungs.Add(MkRung(2, Ins("LBL", "4")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Message.Contains("Duplicate label")), "duplicate label is an error");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("JSR", "3")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Message.Contains("missing subroutine")), "JSR to missing subroutine is an error");
+
+    p = NewProject();
+    p.AddProgram("SBR3");
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("JSR", "3")));
+    Check(!ProgramVerifier.Verify(p).Any(i => i.Message.Contains("missing subroutine")), "JSR to existing subroutine verifies clean");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("XIC", "#T4:0")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Severity == VerifySeverity.Warning && i.Message.Contains("multi-word")),
+          "indexed on timer file is a warning");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("OTE", "B3:[Z9:0]")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Message.Contains("unknown data file")), "indirect substitute file is checked");
+
+    p = NewProject();
+    p.Programs[0].Rungs.Add(MkRung(1, Ins("XIC", "I:2/0")));
+    Check(ProgramVerifier.Verify(p).Any(i => i.Message.Contains("expansion slot")), "expansion I/O slot is a warning");
 }
 
 // ============================================================================
