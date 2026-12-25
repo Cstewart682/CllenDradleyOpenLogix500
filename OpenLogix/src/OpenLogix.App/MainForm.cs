@@ -105,6 +105,7 @@ public sealed class MainForm : Form
         _miPasteInst = Mi("&Paste Instruction", Keys.None, (_, _) => PasteInstruction());
         editMenu.DropDownItems.Add(_miCopyInst);
         editMenu.DropDownItems.Add(_miPasteInst);
+        editMenu.DropDownItems.Add(Mi("&Duplicate Rung", Keys.Control | Keys.D, (_, _) => DuplicateRung()));
         editMenu.DropDownItems.Add(new ToolStripSeparator());
         _miFind = Mi("&Find / Replace…", Keys.Control | Keys.F, (_, _) => FindReplace());
         editMenu.DropDownItems.Add(_miFind);
@@ -128,16 +129,17 @@ public sealed class MainForm : Form
         editMenu.DropDownItems.Add(Mi("Program &Title…", Keys.None, (_, _) => SetProgramTitle()));
 
         var viewMenu = new ToolStripMenuItem("&View");
-        _miMonitor = Mi("&Data Monitor", Keys.None, (_, _) => _split.Panel2Collapsed = !_miMonitor.Checked);
+        _miMonitor = Mi("&Data Monitor", Keys.Control | Keys.M, (_, _) => _split.Panel2Collapsed = !_miMonitor.Checked);
         _miMonitor.CheckOnClick = true;
         _miMonitor.Checked = true;
         viewMenu.DropDownItems.Add(_miMonitor);
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
         viewMenu.DropDownItems.Add(Mi("&Cross-Reference…", Keys.None, (_, _) => ShowCrossReference()));
-        viewMenu.DropDownItems.Add(Mi("&Go To…", Keys.None, (_, _) => ShowGoTo()));
+        viewMenu.DropDownItems.Add(Mi("&Go To…", Keys.Control | Keys.G, (_, _) => ShowGoTo()));
         viewMenu.DropDownItems.Add(Mi("&Verify Project…", Keys.None, (_, _) => ShowVerifyResults()));
         viewMenu.DropDownItems.Add(Mi("&Symbol Table…", Keys.None, (_, _) => ShowSymbols()));
         viewMenu.DropDownItems.Add(Mi("Logic &Trace…", Keys.None, (_, _) => ShowLogicTrace()));
+        viewMenu.DropDownItems.Add(Mi("&Keyboard Shortcuts…", Keys.None, (_, _) => ShowShortcuts()));
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
         viewMenu.DropDownItems.Add(Mi("Project &Organizer…", Keys.None, (_, _) => ShowOrganizer()));
         viewMenu.DropDownItems.Add(Mi("Project &Statistics…", Keys.None, (_, _) => ShowProjectStats()));
@@ -704,6 +706,25 @@ public sealed class MainForm : Form
         dlg.ShowDialog(this);
     }
 
+    private void DuplicateRung()
+    {
+        if (!_canvas.CopySelectedRung()) return;
+        int n = _canvas.PasteRungs();
+        if (n > 0)
+        {
+            _dirty = true;
+            _lblWarn.Text = "Rung duplicated.";
+            _lblWarn.ForeColor = SystemColors.GrayText;
+            UpdateEditCommands();
+        }
+    }
+
+    private void ShowShortcuts()
+    {
+        using var dlg = new ShortcutsForm();
+        dlg.ShowDialog(this);
+    }
+
     private void SetProgramTitle()
     {
         var program = _canvas.CurrentProgram;
@@ -806,7 +827,8 @@ public sealed class MainForm : Form
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (ActiveControl is TextBoxBase &&
-            (keyData == (Keys.Control | Keys.Z) || keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.F)))
+            (keyData == (Keys.Control | Keys.Z) || keyData == (Keys.Control | Keys.Y) ||
+             keyData == (Keys.Control | Keys.F) || keyData == (Keys.Control | Keys.D)))
         {
             return false;
         }

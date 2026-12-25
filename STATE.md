@@ -2197,3 +2197,15 @@ free-text descriptions, the RSLogix data-table "Description" idea.
 - Smoke 277/277 (+4: text dump incl. branch tokens, header with/without title, title round-trip).
   Two build warnings fixed (nullable `e.Graphics` guard; role tokens print as editor BST/NXB/BND).
 - Tier 2 remaining: quick keys, drag-and-drop toolbar (#10, user hold).
+
+## STATE-027 — Quick keys + shortcuts reference (Tier 2 complete)
+
+- New shortcuts wired through existing menu items: Ctrl+G (Go To), Ctrl+M (data monitor toggle),
+  Ctrl+D (duplicate rung = copy + paste, reuses `CopySelectedRung`/`PasteRungs` so undo works).
+  Ctrl+D added to the TextBoxBase guard in `ProcessCmdKey` so cell editing keeps the key.
+- View -> Keyboard Shortcuts... lists every binding (file/edit/view/online/zoom) in a read-only
+  reference form; list mirrors the menu `ShortcutKeys` exactly.
+- Existing keys unchanged: Ctrl+N/O/S/Shift+S/P/Z/Y/F, Delete, F2/F3/F4, Ctrl+wheel zoom.
+- Smoke 277/277 (no Core change; regression run). Build 0W/0E; app launches clean.
+- Tier 2 done except the drag-and-drop instruction toolbar (#10, user hold). Tier 3 candidates:
+  SLC .RSS import, hardware DF1 bring-up, symbols in cross-reference, etc.

@@ -37,6 +37,8 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 - **Logic Trace** (View → Logic Trace…): record and watch rung continuity scan by scan.
 - **Print preview** (Ctrl+P) of the current program with a project/processor/page-title header,
   and editable **program page titles** (Edit → Program Title…).
+- **Quick keys** — Ctrl+G (go to), Ctrl+M (monitor), Ctrl+D (duplicate rung) — and a
+  **Keyboard Shortcuts** reference (View → Keyboard Shortcuts…).
 - **Indexed** (`#N7:2`, offset from S:24) and **indirect** (`B3:[N7:1]/[N7:12]`) addressing,
   evaluated by the scan engine exactly as the help pages describe.
 - A modeless **Project Organizer** tree (programs → rungs, data files) that jumps to any rung or
