@@ -1495,6 +1495,34 @@ Section("Program verification (offline checks)");
 }
 
 // ============================================================================
+Section("Symbol / description database");
+{
+    var p = NewProject();
+    Check(p.Symbols.Set("N7:2", "Conveyor run request"), "symbol set accepts a plain address");
+    Check(p.Symbols.Set(" n7:2 ", "Conveyor run request v2"), "symbol set normalises case/whitespace");
+    Check(p.Symbols.Describe("N7:2") == "Conveyor run request v2", "symbol describe after update");
+    Check(p.Symbols.Set("B3:0/4", "Home sensor"), "symbol set accepts a bit address");
+    Check(p.Symbols.Describe("B3:0/4") == "Home sensor", "bit address described");
+    Check(!p.Symbols.Set("not an address", "x"), "symbol set rejects non-address");
+    Check(p.Symbols.Set("N7:2", ""), "empty description deletes entry");
+    Check(p.Symbols.Describe("N7:2") is null, "deleted symbol no longer described");
+
+    var path = Path.Combine(Path.GetTempPath(), $"olx-sym-{Guid.NewGuid():N}.olx");
+    ProjectStore.Save(p, path);
+    var q = ProjectStore.Load(path);
+    Check(q.Symbols.Describe("B3:0/4") == "Home sensor", "symbols survive save/load");
+    Check(q.Symbols.Entries.Count == 1, "deleted symbol stays deleted");
+    File.Delete(path);
+
+    var p2 = NewProject();
+    int changes = 0;
+    p2.Symbols.Changed += (_, _) => changes++;
+    p2.Symbols.Set("N7:0", "a");
+    p2.Symbols.Remove("N7:0");
+    Check(changes == 2, "Changed event fires on set/remove");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

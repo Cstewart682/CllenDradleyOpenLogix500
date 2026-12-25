@@ -97,6 +97,7 @@ public static class ProjectStore
                 new XElement("Comments", project.Comments),
                 SerializeDataFiles(project),
                 SerializePrograms(project),
+                SerializeSymbols(project),
                 // Optional: lets .RSS export survive a reload (exporter re-imports the template).
                 // Older builds ignore unknown elements; newer builds treat a missing one as null.
                 project.RssTemplatePath is { Length: > 0 } tpl
@@ -123,6 +124,14 @@ public static class ProjectStore
                 new XAttribute("bitAddressable", f.BitAddressable ? "true" : "false"),
                 words));
         }
+        return root;
+    }
+
+    private static XElement SerializeSymbols(Project project)
+    {
+        var root = new XElement("Symbols");
+        foreach (var e in project.Symbols.Entries)
+            root.Add(new XElement("Symbol", new XAttribute("addr", e.Address), e.Description));
         return root;
     }
 
@@ -201,7 +210,19 @@ public static class ProjectStore
 
         LoadDataFiles(project, root.Element("DataFiles") ?? throw new InvalidDataException("Missing <DataFiles> element."));
         LoadPrograms(project, root.Element("Programs") ?? throw new InvalidDataException("Missing <Programs> element."));
+        LoadSymbols(project, root.Element("Symbols"));
         return project;
+    }
+
+    private static void LoadSymbols(Project project, XElement? symbols)
+    {
+        if (symbols is null) return;   // pre-symbols .olx files load clean
+        foreach (var el in symbols.Elements("Symbol"))
+        {
+            var addr = el.Attribute("addr")?.Value;
+            if (string.IsNullOrWhiteSpace(addr)) continue;
+            project.Symbols.Set(addr, el.Value);   // invalid addresses are skipped (tolerant load)
+        }
     }
 
     private static void LoadDataFiles(Project project, XElement dataFiles)

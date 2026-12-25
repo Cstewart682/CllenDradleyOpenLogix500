@@ -14,6 +14,7 @@ public sealed class DataMonitorControl : UserControl
     private const int ColStatus = 1;
     private const int ColW0 = 2;
     private const int ColFloat = 5;   // read-only decoded float view, F files only
+    private const int ColDesc = 6;    // symbol/description database lookup
 
     private readonly ComboBox _fileBox = new()
     {
@@ -91,6 +92,14 @@ public sealed class DataMonitorControl : UserControl
             SortMode = DataGridViewColumnSortMode.NotSortable,
             DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, ForeColor = Color.FromArgb(0, 100, 160) },
         });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            HeaderText = "Description",
+            Width = 170,
+            ReadOnly = true,
+            SortMode = DataGridViewColumnSortMode.NotSortable,
+            DefaultCellStyle = { ForeColor = Color.FromArgb(90, 90, 90) },
+        });
 
         _grid.CellBeginEdit += (_, _) => _editing = true;
         _grid.CellEndEdit += OnCellEndEdit;
@@ -150,7 +159,7 @@ public sealed class DataMonitorControl : UserControl
         {
             for (int el = 0; el < _currentFile.ElementCount; el++)
             {
-                int idx = _grid.Rows.Add(el.ToString(), "", "", "", "", "");
+                int idx = _grid.Rows.Add(el.ToString(), "", "", "", "", "", "");
                 _grid.Rows[idx].Tag = (_currentFile, el);
             }
         }
@@ -170,6 +179,7 @@ public sealed class DataMonitorControl : UserControl
                 _grid.Rows[r].Cells[ColW0 + w].Value =
                     w < file.WordsPerElement ? file.GetWord(elem, w).ToString() : "";
             _grid.Rows[r].Cells[ColStatus].Value = StatusText(file, elem);
+            _grid.Rows[r].Cells[ColDesc].Value = _project?.Symbols.Describe($"{file.Name}:{elem}") ?? "";
             if (_grid.Columns[ColFloat].Visible)
             {
                 // F-file elements are IEEE-754 floats, lo-word first (see column setup).

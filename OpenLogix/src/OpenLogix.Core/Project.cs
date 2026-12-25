@@ -15,6 +15,9 @@ public sealed class Project
     public List<LadderProgram> Programs { get; } = new();
     public string Comments { get; set; } = "";
 
+    /// <summary>Symbol / description database (address → description), persisted in .olx.</summary>
+    public SymbolStore Symbols { get; } = new();
+
     /// <summary>
     /// Set when the project was imported from an .RSS during this session: the template-patch
     /// context (original file path, PROGRAM FILES stream bytes, per-rung byte spans and import

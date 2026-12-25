@@ -132,6 +132,7 @@ public sealed class MainForm : Form
         viewMenu.DropDownItems.Add(Mi("&Cross-Reference…", Keys.None, (_, _) => ShowCrossReference()));
         viewMenu.DropDownItems.Add(Mi("&Go To…", Keys.None, (_, _) => ShowGoTo()));
         viewMenu.DropDownItems.Add(Mi("&Verify Project…", Keys.None, (_, _) => ShowVerifyResults()));
+        viewMenu.DropDownItems.Add(Mi("&Symbol Table…", Keys.None, (_, _) => ShowSymbols()));
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
         viewMenu.DropDownItems.Add(Mi("Project &Organizer…", Keys.None, (_, _) => ShowOrganizer()));
         viewMenu.DropDownItems.Add(Mi("Project &Statistics…", Keys.None, (_, _) => ShowProjectStats()));
@@ -682,6 +683,14 @@ public sealed class MainForm : Form
             : $"Verification found {issues.Count} issue(s).";
         _lblWarn.ForeColor = issues.Exists(x => x.Severity == VerifySeverity.Error)
             ? Color.Firebrick : Color.DarkOrange;
+    }
+
+    private void ShowSymbols()
+    {
+        using var dlg = new SymbolsForm(_project.Symbols);
+        dlg.ShowDialog(this);
+        _dataMonitor.RefreshValues();   // refresh the Description column
+        _dirty = true;
     }
 
     private void ShowGoTo()
