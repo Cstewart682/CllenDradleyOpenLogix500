@@ -1,3 +1,4 @@
+using System.IO;
 using OpenLogix.Core;
 
 namespace OpenLogix.App;
@@ -70,7 +71,41 @@ public sealed class SymbolsForm : Form
         var delBtn = new Button { Text = "Delete", Left = 430, Top = 43, Width = 110 };
         delBtn.Click += (_, _) => { _store.Remove(_addrBox.Text); Reload(); };
 
-        editPanel.Controls.AddRange(new Control[] { lblAddr, _addrBox, lblDesc, _descBox, addBtn, delBtn });
+        var exportBtn = new Button { Text = "Export…", Left = 550, Top = 11, Width = 110 };
+        exportBtn.Click += (_, _) =>
+        {
+            using var dlg = new SaveFileDialog
+            {
+                Title = "Export Symbol Table",
+                Filter = "Text file (*.txt)|*.txt|All files (*.*)|*.*",
+                FileName = "symbols.txt",
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(dlg.FileName, AsciiSymbols.Export(_store));
+        };
+        var importBtn = new Button { Text = "Import…", Left = 550, Top = 43, Width = 110 };
+        importBtn.Click += (_, _) =>
+        {
+            using var dlg = new OpenFileDialog
+            {
+                Title = "Import Symbol Table",
+                Filter = "Text file (*.txt)|*.txt|All files (*.*)|*.*",
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                int n = AsciiSymbols.Import(_store, File.ReadAllText(dlg.FileName));
+                Reload();
+                MessageBox.Show(this, $"Imported {n} symbol(s).", "Symbol Table",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (FormatException ex)
+            {
+                MessageBox.Show(this, ex.Message, "Symbol Table", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
+
+        editPanel.Controls.AddRange(new Control[] { lblAddr, _addrBox, lblDesc, _descBox, addBtn, delBtn, exportBtn, importBtn });
 
         var close = new Button { Text = "Close", Dock = DockStyle.Bottom, Height = 34 };
         close.Click += (_, _) => Close();

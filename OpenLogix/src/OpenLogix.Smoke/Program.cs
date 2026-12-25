@@ -1592,6 +1592,27 @@ Section("Program text + page title");
 }
 
 // ============================================================================
+Section("ASCII symbol exchange");
+{
+    var s = new SymbolStore();
+    s.Set("N7:2", "Conveyor run request");
+    s.Set("B3:0/4", "Home sensor");
+    var text = AsciiSymbols.Export(s);
+    var s2 = new SymbolStore();
+    Check(AsciiSymbols.Import(s2, text) == 2, "ascii symbols import applies entries");
+    Check(s2.Describe("N7:2") == "Conveyor run request" && s2.Describe("B3:0/4") == "Home sensor",
+          "ascii symbols round-trip descriptions");
+
+    Check(AsciiSymbols.Import(s2, "# comment\n\nN7:3 multi word desc here\n") == 1,
+          "comments/blank lines skipped");
+    Check(s2.Describe("N7:3") == "multi word desc here", "description keeps inner spaces");
+
+    bool threw = false;
+    try { AsciiSymbols.Import(s2, "not an address desc"); } catch (FormatException) { threw = true; }
+    Check(threw, "invalid address line throws FormatException");
+}
+
+// ============================================================================
 Console.WriteLine();
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed");
 if (failed > 0)

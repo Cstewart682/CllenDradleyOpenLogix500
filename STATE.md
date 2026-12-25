@@ -2209,3 +2209,15 @@ free-text descriptions, the RSLogix data-table "Description" idea.
 - Smoke 277/277 (no Core change; regression run). Build 0W/0E; app launches clean.
 - Tier 2 done except the drag-and-drop instruction toolbar (#10, user hold). Tier 3 candidates:
   SLC .RSS import, hardware DF1 bring-up, symbols in cross-reference, etc.
+
+## STATE-028 — Symbols integrated (cross-reference + ASCII exchange)
+
+- `AsciiSymbols` (Core): open `<address> <description>` text format mirroring `AsciiDataFile`
+  (`#` comments/blank lines skipped; first-whitespace split keeps inner spaces in the description;
+  invalid addresses raise `FormatException` with line number). Round-trips clean.
+- Cross-Reference report gained a Description column (optional `SymbolStore` passed from MainForm);
+  Symbol Table form gained Export.../Import... buttons using the new helper.
+- Smoke 282/282 (+5: import applies, round-trip, comment handling, inner spaces, invalid-address throw).
+  Build 0W/0E; app launches clean.
+- Next candidates: SLC .RSS import (needs a sample file to verify against), DF1 bring-up, or the
+  drag-and-drop toolbar (#10, user hold).

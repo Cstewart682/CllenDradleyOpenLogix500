@@ -673,7 +673,7 @@ public sealed class MainForm : Form
 
     private void ShowCrossReference()
     {
-        using var dlg = new CrossReferenceForm(_project.Programs, _canvas);
+        using var dlg = new CrossReferenceForm(_project.Programs, _canvas, _project.Symbols);
         if (dlg.ShowDialog(this) == DialogResult.OK && dlg.ChosenUsage is { } u)
             NavigateToMatch(u.ProgramName, u.RungIndex, u.ElementIndex);
     }

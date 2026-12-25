@@ -30,8 +30,8 @@ built-in simulator, and save it in an open format. No licence, no dongle, no Roc
 - **Find / Replace** (Ctrl+F) across instructions, operands and comments, a **Cross-Reference**
   report, **Go To** a rung or data table, and **Verify Project** (offline checks: unknown files,
   out-of-range elements, bad labels, missing subroutines).
-- **Symbol / description database** (View → Symbol Table…): name addresses like `N7:2` or `B3:0/4`
-  and the data monitor shows the description beside every element.
+- **Symbol / description database** (View → Symbol Table…): name addresses like `N7:2` or `B3:0/4`;
+  the data monitor and cross-reference show descriptions, and the table exports / imports as ASCII.
 - **Radix display** (Dec / Hex / Bin) in the data monitor — display and editing follow the selected
   radix, with range-checked input.
 - **Logic Trace** (View → Logic Trace…): record and watch rung continuity scan by scan.
@@ -66,7 +66,7 @@ You need the **.NET 8 SDK**.
 ```powershell
 dotnet build OpenLogix.sln                 # builds clean
 dotnet run --project OpenLogix/src/OpenLogix.App     # launch the editor
-dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 277 self-tests (no hardware needed)
+dotnet run --project OpenLogix/src/OpenLogix.Smoke   # run the 282 self-tests (no hardware needed)
 ```
 
 Then **File → Open…** and pick a `.RSS` or `.olx` file.
@@ -112,7 +112,7 @@ living `STATE.md` log in the repository for the full provenance trail.
 |---|---|
 | `OpenLogix/src/OpenLogix.Core` | Data model, scan engine, ladder model, RSS import/export, comm drivers, CPU catalog, editing services |
 | `OpenLogix/src/OpenLogix.App` | The WinForms editor (ladder canvas, data monitor, organizer, dialogs) |
-| `OpenLogix/src/OpenLogix.Smoke` | 277 self-tests, no hardware required |
+| `OpenLogix/src/OpenLogix.Smoke` | 282 self-tests, no hardware required |
 | `OpenLogix/src/OpenLogix.RssProbe` | CLI diagnostics for import/export/scan |
 | `STATE.md` | Living state log: decoded facts, dead ends, next steps |
 

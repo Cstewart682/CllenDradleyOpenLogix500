@@ -11,6 +11,7 @@ public sealed class CrossReferenceForm : Form
 {
     private readonly IReadOnlyList<OpenLogix.Core.Ladder.LadderProgram> _programs;
     private readonly LadderCanvas _canvas;
+    private readonly OpenLogix.Core.SymbolStore? _symbols;
     private readonly List<CrossRefEntry> _entries;
 
     private readonly TextBox _filterBox = new() { Left = 70, Top = 10, Width = 220 };
@@ -25,10 +26,12 @@ public sealed class CrossReferenceForm : Form
     /// <summary>The usage the user chose to navigate to; set when the dialog is accepted with OK.</summary>
     public CrossRefUsage? ChosenUsage { get; private set; }
 
-    public CrossReferenceForm(IReadOnlyList<OpenLogix.Core.Ladder.LadderProgram> programs, LadderCanvas canvas)
+    public CrossReferenceForm(IReadOnlyList<OpenLogix.Core.Ladder.LadderProgram> programs, LadderCanvas canvas,
+        OpenLogix.Core.SymbolStore? symbols = null)
     {
         _programs = programs;
         _canvas = canvas;
+        _symbols = symbols;
         _entries = CrossReference.Build(programs);
 
         Text = "Cross-Reference";
@@ -42,9 +45,10 @@ public sealed class CrossReferenceForm : Form
         Controls.Add(_filterAll);
         _filterBox.TextChanged += (_, _) => Populate();
 
-        _grid.Columns.Add("Address", 130);
-        _grid.Columns.Add("Uses", 60);
-        _grid.Columns.Add("Locations", 430);
+        _grid.Columns.Add("Address", 120);
+        _grid.Columns.Add("Description", 170);
+        _grid.Columns.Add("Uses", 50);
+        _grid.Columns.Add("Locations", 296);
         _grid.DoubleClick += (_, _) => ChooseCurrent();
         Controls.Add(_grid);
         Controls.Add(_status);
@@ -73,6 +77,7 @@ public sealed class CrossReferenceForm : Form
                 locations += $"  … (+{entry.Usages.Count - 6} more)";
 
             var item = new ListViewItem(entry.Address) { Tag = entry };
+            item.SubItems.Add(_symbols?.Describe(entry.Address) ?? "");
             item.SubItems.Add(entry.Count.ToString());
             item.SubItems.Add(locations);
             _grid.Items.Add(item);
